@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">纸面</string>
+    <string name="lock_admin_label">纸面锁屏</string>
+    <string name="lock_admin_description">用于通过设备管理器锁定屏幕。</string>
+</resources>
