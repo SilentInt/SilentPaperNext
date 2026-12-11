@@ -3,12 +3,21 @@
 > 把启动器当作一页纸来排版的电子墨水桌面。没有滚动列表，没有下拉框，没有需要按像素微调的参数。
 
 ![version](https://img.shields.io/badge/version-v1.0-111111?style=flat-square)
-![minSdk](https://img.shields.io/badge/minSdk-21-111111?style=flat-square)
+![minSdk](https://img.shields.io/badge/minSdk-17-111111?style=flat-square)
 ![targetSdk](https://img.shields.io/badge/targetSdk-36-111111?style=flat-square)
 ![license](https://img.shields.io/badge/license-AGPL--3.0-111111?style=flat-square)
 
-纸面是 SilentPaper 的彻底重写版：单 Activity、纯程序化 View、不使用 AndroidX / Compose，最低 Android 5.0。
+纸面是 SilentPaper 的彻底重写版：单 Activity、纯程序化 View、不使用 AndroidX / Compose，最低 Android 4.2（API 17）。
 界面遵循五点原则：纸白黑字、用形状表达状态、一屏一页、胶囊选项、克制的网格。
+
+## 下载
+
+当前版本 **v1.0**，release APK 约 **163 KB**：
+
+- [GitHub Releases · v1.0](https://github.com/SilentInt/SilentPaperNext/releases/tag/v1.0)
+- 文件：`SilentPaperNext-v1.0.apk`
+
+> APK 使用项目配置的 debug keystore 签名，仅供测试与体验。
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="45%" alt="纸白主页" />
@@ -55,13 +64,14 @@
 
 - 图标主页与文字主页，两种模式共用密度、紧凑程度、分割线/网格线设置。
 - 应用网格分页，不滚动；时钟不会被应用网格或文字覆盖，放不下的应用进入下一页。
-- 长按应用可固定、隐藏或查看应用信息。
+- 长按应用可固定、隐藏、卸载或查看应用信息。
 - 文字主页可单独调整文字大小、左中右对齐，以及“文字位置”（文字对齐线在屏幕宽度上的百分比）。
 - 启动应用后返回主页，使用频率排序会在与时钟同一次刷新中更新。
 
 ### 时钟
 
 - 十二种样式：分栏、冒号、堆叠、数码管、胶囊、翻页、圆环、竖线、横排、线框、表盘、点阵。
+- 点阵时钟右侧显示 35 点电量量表；电量未知时自动收起。
 - 小 / 标准 / 大三档，字号相对屏幕宽度固定，位置调整不会改变字号。
 - 上下位置：上 / 中 / 下；内部对齐：左 / 中 / 右。
 - 横向位置滑块移动的是**时钟块中线**在屏幕上的百分比，而不是某一侧边缘。
@@ -81,6 +91,7 @@
 
 - 按名称、固定优先或使用频率排序。
 - 线条图标 / 系统图标；自定义图标包（`appfilter` 映射）。
+- 长按单个应用可直接卸载；也可在管理页批量卸载。
 - 批量管理：隐藏、显示、卸载；隐藏应用会从主页和正常应用列表消失，管理页临时显示全部应用以便恢复。
 
 ### 备份与恢复
@@ -128,18 +139,43 @@ app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Release 构建（R8 全量裁剪，APK 约 163 KB）：
+
+```bash
+./gradlew assembleRelease
+```
+
+输出：
+
+```text
+app/build/outputs/apk/release/app-release.apk
+```
+
+> Release 使用项目配置的 debug keystore 签名，仅供测试与体验。
+
+运行单元测试：
+
+```bash
+./gradlew testDebugUnitTest
+```
+
 应用声明了 `HOME` 分类，可在系统设置中设为默认桌面；也可在设置 → 系统 → 使用说明中查看手势与功能说明。
 
 ### 代码结构
 
 ```text
 app/src/main/java/ink/paper/
-├── MainActivity.kt          # 单 Activity、窗口与页面切换
-├── LauncherController.kt    # 状态、配置、应用操作、备份、传输
-├── core/                    # 配置模型、持久化、布局尺寸、应用数据
+├── MainActivity.kt          # 单 Activity、窗口、页面切换与渲染编排
+├── LauncherController.kt    # 状态、导航、应用操作
+├── BackupArchive.kt         # .ipbk 备份读写与资源校验
+├── FilePickers.kt           # 系统文件选择器（含 API 17 回退）
+├── TransferController.kt    # WiFi 传输服务、URL、二维码与权限
+├── core/                    # 配置模型/编解码、持久化、布局尺寸、应用数据
 ├── data/                    # 应用列表、图标、字体、WiFi 传输
-├── ui/                      # 所有程序化 View / 自定义 ViewGroup
+├── ui/                      # 程序化 View、分页容器、弹层与预览
 └── util/                    # 状态栏、二维码、排版与通用绘制
+
+app/src/test/java/ink/paper/ # PageState / LauncherConfigJson / JsonFileWriter 单元测试
 ```
 
 主要持久化文件：
@@ -160,6 +196,17 @@ app/src/main/java/ink/paper/
 | `INTERNET` | 局域网 WiFi 传输服务 |
 | `BLUETOOTH_CONNECT` | Android 12+ 蓝牙状态与快捷开关 |
 | `BIND_DEVICE_ADMIN` | 设备管理器锁屏（仅激活后使用） |
+
+## 更新记录
+
+### v1.0（2026-12-11）
+
+- 支持 Android 4.2（minSdk 17）：主题按 API 拆分，文件选择器增加旧系统回退。
+- 主页/应用页实例复用、弹层独立绘制、后台合并写盘、首屏图标预载。
+- 长按应用菜单新增「卸载应用」；矩阵时钟恢复 35 点电量显示。
+- 配置/应用数据在 `onStop` / `onDestroy` 同步落盘，避免丢失最后一次修改。
+- R8 全量裁剪未使用的条码格式，release APK 从 355 KB 降至约 163 KB。
+- 增加 `PageState`、配置 JSON、后台写盘等单元测试。
 
 ## 来源与许可
 

@@ -72,7 +72,7 @@ class HelpScreenView(context: Context, private val controller: LauncherControlle
         val rows = ArrayList<android.view.View>()
         rows.add(SettingsRows.textLine(context, "主页", scale, 16f))
         rows.add(SettingsRows.textLine(context,
-            "主页是分页网格或文字页，底部短横线表示当前页；点左右滑动翻页或点页码条。点应用打开；长按应用可固定、隐藏或查看应用信息。主页不会覆盖时钟，放不下的应用自动进入下一页。",
+            "主页是分页网格或文字页，底部短横线表示当前页；点左右滑动翻页或点页码条。点应用打开；长按应用可固定、隐藏、卸载或查看应用信息。主页不会覆盖时钟，放不下的应用自动进入下一页。",
             scale))
         rows.add(SettingsRows.textLine(context, "应用页", scale, 16f))
         rows.add(SettingsRows.textLine(context,
@@ -84,7 +84,7 @@ class HelpScreenView(context: Context, private val controller: LauncherControlle
             scale))
         rows.add(SettingsRows.textLine(context, "时钟", scale, 16f))
         rows.add(SettingsRows.textLine(context,
-            "十二种时钟样式：分栏、冒号、堆叠、数码管、胶囊、翻页、圆环、竖线、横排、线框、表盘、点阵。大小分小/标准/大；上下位置分上/中/下；对齐只控制时钟内部元素的左中右。位置滑块移动的是时钟块中线在屏幕上的横向百分比，不会改变字号。日期可关闭。点主页时钟可打开 WiFi传输。",
+            "十二种时钟样式：分栏、冒号、堆叠、数码管、胶囊、翻页、圆环、竖线、横排、线框、表盘、点阵。点阵时钟右侧会显示 35 点电量量表。大小分小/标准/大；上下位置分上/中/下；对齐只控制时钟内部元素的左中右。位置滑块移动的是时钟块中线在屏幕上的横向百分比，不会改变字号。日期可关闭。点主页时钟可打开 WiFi传输。",
             scale))
         rows.add(SettingsRows.textLine(context, "外观", scale, 16f))
         rows.add(SettingsRows.textLine(context,
@@ -142,7 +142,7 @@ class AboutScreenView(context: Context, private val controller: LauncherControll
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "1.0"
-        body.addView(Ui.label(context, "SilentPaper rewrite · v$version\nminSdk 21 · no AndroidX · single Activity",
+        body.addView(Ui.label(context, "SilentPaper rewrite · v$version\nminSdk 17 · no AndroidX · single Activity",
             9f * scale, Ui.MUTED, Typeface.MONOSPACE).apply {
             setPadding(0, Ui.dp(context, 8f), 0, Ui.dp(context, 14f))
         })
