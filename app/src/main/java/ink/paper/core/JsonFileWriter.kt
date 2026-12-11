@@ -21,10 +21,18 @@ class JsonFileWriter(
     }
     private val pending = AtomicReference<JSONObject?>(null)
     private val scheduled = AtomicBoolean(false)
+    private val writeLock = Any()
 
     fun write(snapshot: JSONObject) {
         pending.set(snapshot)
         schedule()
+    }
+
+    /** Writes the newest pending snapshot synchronously. */
+    fun flushNow() {
+        synchronized(writeLock) {
+            pending.getAndSet(null)?.let { writeNow(it) }
+        }
     }
 
     private fun schedule() {
@@ -33,8 +41,9 @@ class JsonFileWriter(
             // Clear the flag before taking the snapshot: a producer that
             // arrives afterwards will schedule another pass.
             scheduled.set(false)
-            val snapshot = pending.getAndSet(null) ?: return@execute
-            writeNow(snapshot)
+            synchronized(writeLock) {
+                pending.getAndSet(null)?.let { writeNow(it) }
+            }
             if (pending.get() != null) schedule()
         }
     }

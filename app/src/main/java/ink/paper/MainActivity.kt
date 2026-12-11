@@ -501,6 +501,11 @@ class MainActivity : Activity() {
         tick()
     }
 
+    override fun onStop() {
+        super.onStop()
+        controller.flushPendingWrites()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -615,6 +620,7 @@ class MainActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(systemReceiver) }
         runCatching { unregisterReceiver(packageReceiver) }
+        controller.flushPendingWrites()
         controller.destroy()
     }
 

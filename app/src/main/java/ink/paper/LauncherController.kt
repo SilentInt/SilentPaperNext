@@ -14,6 +14,7 @@ import ink.paper.core.AppDataStore
 import ink.paper.core.AppEntry
 import ink.paper.core.AppSort
 import ink.paper.core.ConfigRepository
+import ink.paper.core.HomeLayout
 import ink.paper.core.LauncherConfig
 import ink.paper.core.LauncherState
 import ink.paper.core.LayoutProfile
@@ -85,7 +86,9 @@ class LauncherController(
         loadedVersion++
         // Only the first visible page needs icons before the first frame;
         // the full list is preloaded asynchronously afterwards.
-        icons.preloadSystemIcons(loadedApps.take(firstPageIconCount()))
+        if (config().homeLayout == HomeLayout.ICON) {
+            icons.preloadSystemIcons(visibleApps().take(firstPageIconCount()))
+        }
         notifyNow()
         reloadApps()
     }
@@ -294,8 +297,11 @@ class LauncherController(
     private fun startNextUninstall() {
         if (uninstallQueue.isEmpty()) {
             if (batchUninstall) {
-                state = state.copy(manageMode = false)
+                batchUninstall = false
+                exitManage()
                 flash("卸载流程结束")
+                reloadApps()
+                return
             }
             batchUninstall = false
             reloadApps()
@@ -753,6 +759,12 @@ class LauncherController(
         destroyed = true
         transfer.close()
         io.shutdownNow()
+    }
+
+    /** Flushes queued config/app-data writes synchronously. */
+    fun flushPendingWrites() {
+        configRepo.flushNow()
+        appData.flushNow()
     }
 
     private fun notifyNow() {

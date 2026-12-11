@@ -73,6 +73,9 @@ class ConfigRepository(context: Context) {
         writer.write(config.toJson())
     }
 
+    /** Synchronously writes any queued snapshot (used when the app stops). */
+    fun flushNow() = writer.flushNow()
+
     /** Export / import helpers for backup. */
     fun exportJson(): JSONObject = state.toJson()
 

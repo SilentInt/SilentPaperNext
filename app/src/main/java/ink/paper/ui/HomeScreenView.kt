@@ -29,7 +29,6 @@ class HomeScreenView(context: Context, controller: LauncherController) :
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFormat = SimpleDateFormat("M月d日 EEEE", Locale.CHINA)
-    private var lastDayKey = Long.MIN_VALUE
     private var lastDate = ""
 
     init {
@@ -224,12 +223,10 @@ class HomeScreenView(context: Context, controller: LauncherController) :
     override fun onTick() {
         val now = Date()
         val time = timeFormat.format(now)
-        // The date only changes once a day; skip formatting it every tick.
-        val dayKey = now.time / 86_400_000L
-        if (dayKey != lastDayKey) {
-            lastDayKey = dayKey
-            lastDate = dateFormat.format(now)
-        }
+        // Formatting once per minute is cheap and follows the local timezone
+        // (a UTC day key would update hours late outside UTC).
+        val date = dateFormat.format(now)
+        if (date != lastDate) lastDate = date
         // Clock and list are refreshed in this same tick when app data (usage,
         // hidden/pinned, labels) changed while another app was in front.
         clock.update(time.substring(0, 2), time.substring(3, 5), lastDate,

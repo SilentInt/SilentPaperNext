@@ -90,6 +90,20 @@ class AppDataStore(context: Context) {
 
     fun exportJson(): JSONObject = toJson(includeLabels = false)
 
+    /** Synchronously writes pending changes (used when the app stops). */
+    fun flushNow() {
+        val snapshot = synchronized(lock) {
+            if (!dirty) {
+                null
+            } else {
+                dirty = false
+                toJson(includeLabels = true)
+            }
+        }
+        if (snapshot != null) writer.write(snapshot)
+        writer.flushNow()
+    }
+
     private fun toJson(includeLabels: Boolean): JSONObject = synchronized(lock) {
         JSONObject().apply {
             put("hidden", JSONArray(hidden.toList()))

@@ -443,6 +443,7 @@ class ClockHostView(context: Context) : LinearLayout(context) {
     private fun updateBatteryText() {
         val textValue = if (batteryPercent >= 0) "$batteryPercent%" else ""
         if (vsplitBatt.text.toString() != textValue) vsplitBatt.text = textValue
+        matrix.setBattery(batteryPercent)
     }
 
     fun update(

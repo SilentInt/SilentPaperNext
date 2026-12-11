@@ -1,7 +1,6 @@
 package ink.paper.ui
 
 import android.content.Context
-import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -160,32 +159,5 @@ class ChipRowView(context: Context) : ViewGroup(context) {
             x += cw + gap
             rowH = maxOf(rowH, ch)
         }
-    }
-}
-
-class ActionRowView(context: Context) : LinearLayout(context) {
-    private val title = Ui.label(context, "", 13f, Ui.INK)
-    private val value = Ui.label(context, "›", 12f, Ui.MUTED, gravity = Gravity.CENTER_VERTICAL or Gravity.END)
-
-    fun setTextSizeSp(sp: Float) {
-        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
-        value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp * 0.92f)
-    }
-
-    init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, Ui.dp(context, 9f), 0, Ui.dp(context, 9f))
-        minimumHeight = Ui.dp(context, 44f)
-        addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(value)
-    }
-
-    fun bind(text: String, trailing: String = "›", danger: Boolean = false, onClick: () -> Unit) {
-        title.text = text
-        title.typeface = if (danger) Typeface.create("sans-serif", Typeface.BOLD) else null
-        value.text = trailing
-        setOnClickListener { onClick() }
-        isClickable = true
     }
 }

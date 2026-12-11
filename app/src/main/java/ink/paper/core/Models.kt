@@ -1,7 +1,5 @@
 package ink.paper.core
 
-import android.graphics.Typeface
-
 enum class HomeLayout { ICON, TEXT }
 enum class Density { COMFORT, STANDARD, COMPACT }
 enum class AppSort { PINNED, USAGE, NAME }
@@ -100,9 +98,4 @@ data class LauncherState(
     val selected: Set<String> = emptySet(),
     val sheet: Sheet? = null,
     val setupPage: Int = 0
-)
-
-class UiFonts(
-    val display: Typeface,
-    val ui: Typeface
 )

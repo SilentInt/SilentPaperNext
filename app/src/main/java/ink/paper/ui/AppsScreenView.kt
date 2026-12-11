@@ -183,9 +183,12 @@ class AppsScreenView(context: Context, controller: LauncherController) :
     }
 
     override fun onTick() {
-        // The bar's actions are static; only the selected count can change
-        // between ticks. Rebuilding it here recreated five views every minute.
-        if (controller.state.manageMode) updateManageCount()
+        // Selection can be cleared without rebuilding the view (e.g. after
+        // starting an uninstall); refresh markers before the count.
+        if (controller.state.manageMode) {
+            grid.updateSelection(controller.state.selected)
+            updateManageCount()
+        }
         if (revisionChanged()) rebuild()
     }
 }
