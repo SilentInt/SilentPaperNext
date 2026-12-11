@@ -14,6 +14,7 @@ import android.os.Environment
 import android.provider.Settings
 import ink.paper.core.AppDataStore
 import ink.paper.core.AppEntry
+import ink.paper.core.AppSort
 import ink.paper.core.ConfigRepository
 import ink.paper.core.LauncherConfig
 import ink.paper.core.LauncherState
@@ -55,7 +56,12 @@ class LauncherController(
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "app-load") }
     @Volatile private var loadedApps: List<AppEntry> = emptyList()
+    @Volatile private var loadedVersion = 0L
     private var destroyed = false
+
+    private data class VisibleKey(val apps: Long, val revision: Long, val sort: AppSort)
+    private var visibleKey: VisibleKey? = null
+    private var visibleCache: List<AppEntry> = emptyList()
 
     var transferServer: WifiTransferServer? = null
         private set
@@ -85,6 +91,7 @@ class LauncherController(
         // Load once synchronously so the very first frame contains both the
         // clock and the real app list, not an empty list that fills in later.
         loadedApps = runCatching { appRepo.load() }.getOrDefault(emptyList())
+        loadedVersion++
         icons.preloadSystemIcons(loadedApps)
         notifyNow()
         reloadApps()
@@ -97,16 +104,25 @@ class LauncherController(
             icons.preloadSystemIcons(list)
             if (list == loadedApps) return@execute
             loadedApps = list
+            loadedVersion++
             activity.runOnUiThread { notifyNow() }
         }
     }
 
-    fun visibleApps(): List<AppEntry> = appRepo.sorted(
+    fun visibleApps(): List<AppEntry> {
+        val sort = config().sort
+        val key = VisibleKey(loadedVersion, appData.revision(), sort)
+        if (key == visibleKey) return visibleCache
         // loadedApps is an async snapshot; its entry.hidden can lag behind
         // appData (e.g. right after a backup restore). The live set wins.
-        loadedApps.filter { !appData.isHidden(it.packageName) },
-        config().sort
-    )
+        val list = appRepo.sorted(
+            loadedApps.filter { !appData.isHidden(it.packageName) },
+            sort
+        )
+        visibleKey = key
+        visibleCache = list
+        return list
+    }
 
     fun homeRevision(): Long = appData.revision()
 
@@ -433,7 +449,6 @@ class LauncherController(
     }
 
     fun canScanStorage(): Boolean = fonts.canScan()
-    fun requestStorageScanPermission() = requestFontScanPermission()
 
     fun showBackupOptions() {
         state = state.copy(sheet = Sheet.BackupOptions())
@@ -563,11 +578,6 @@ class LauncherController(
         } else null
         if (startPicker(REQ_IMPORT, *listOfNotNull(open, get).toTypedArray())) return
         flash("没有可用的文件选择器")
-    }
-
-    /** Called by an ACTION_VIEW intent (file manager opens a .ipbk). */
-    fun importBackupFromUri(uri: Uri?) {
-        onBackupImport(uri)
     }
 
     fun onBackupImport(uri: Uri?) {

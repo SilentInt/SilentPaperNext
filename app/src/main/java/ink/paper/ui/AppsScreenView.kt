@@ -11,8 +11,8 @@ import ink.paper.core.pageCount
 import ink.paper.util.Typography
 import ink.paper.util.Ui
 
-class AppsScreenView(context: Context, private val controller: LauncherController) :
-    LinearLayout(context), ScreenView {
+class AppsScreenView(context: Context, controller: LauncherController) :
+    PagedScreenView(context, controller) {
 
     private val config = controller.config()
     private val scale = controller.fonts.textScale(config)
@@ -23,10 +23,6 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
     private val manageContainer = LinearLayout(context)
     private val count = Ui.label(context, "", 10f, Ui.MUTED)
     private var manageCount: TextView? = null
-    private val pager = PageState()
-    private var lastRevision: Long = controller.homeRevision()
-    private var lastBuildW = 0
-    private var lastBuildH = 0
 
     init {
         orientation = VERTICAL
@@ -51,10 +47,8 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         header.addView(manage, LayoutParams(LayoutParams.WRAP_CONTENT, Ui.dp(context, 28f)))
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(context, 48f)))
 
-        grid.labelTypeface = controller.fonts.displayTypeface(config)
-        grid.labelWeight = config.fontWeight
-        grid.showDividers = config.gridLines
         grid.setPadding(Ui.dp(context, 16f), 0, Ui.dp(context, 16f), 0)
+        applyGridStyle()
         grid.listener = object : PagedGridView.Listener {
             override fun onClick(entry: ink.paper.core.AppEntry) {
                 if (controller.state.manageMode) {
@@ -112,6 +106,13 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         rebuild()
     }
 
+    private fun applyGridStyle() {
+        val config = controller.config()
+        grid.labelTypeface = controller.fonts.displayTypeface(config)
+        grid.labelWeight = config.fontWeight
+        grid.showDividers = config.gridLines
+    }
+
     private fun buildManageBar() {
         manageBar.removeAllViews()
         val countLabel = Ui.label(context, "已选 ${controller.state.selected.size} 个", 10f, Ui.MUTED)
@@ -143,22 +144,19 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         if (label.text.toString() != text) label.text = text
     }
 
-    private fun rebuild() {
+    override fun rebuild() {
         if (grid.width > 0 && grid.height > 0) rebuildWith(grid.width, grid.height)
     }
 
-    private fun rebuildWith(w: Int, h: Int) {
+    override fun rebuildWith(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
-        lastBuildW = w
-        lastBuildH = h
+        markBuilt(w, h)
         val config = controller.config()
         val scale = controller.fonts.textScale(config)
         val p = LayoutProfile.compute(context, w, h, config, scale)
         grid.setMetrics(p.grid)
         grid.configure(p.grid.columns, p.grid.rows)
-        grid.labelTypeface = controller.fonts.displayTypeface(config)
-        grid.labelWeight = config.fontWeight
-        grid.showDividers = config.gridLines
+        applyGridStyle()
         // Hidden apps leave the normal app list and the home screen. Manage
         // mode deliberately shows everything so a hidden app can be restored.
         val apps = if (controller.state.manageMode) {
@@ -184,19 +182,10 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         if (controller.state.manageMode) buildManageBar()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w != lastBuildW || h != lastBuildH) post { rebuild() }
-    }
-
     override fun onTick() {
         // The bar's actions are static; only the selected count can change
         // between ticks. Rebuilding it here recreated five views every minute.
         if (controller.state.manageMode) updateManageCount()
-        val revision = controller.homeRevision()
-        if (revision != lastRevision) {
-            lastRevision = revision
-            rebuild()
-        }
+        if (revisionChanged()) rebuild()
     }
 }

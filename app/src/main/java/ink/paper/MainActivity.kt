@@ -69,6 +69,17 @@ class MainActivity : Activity() {
     private lateinit var overlayHost: FrameLayout
     private lateinit var flashText: TextView
     private var currentScreen: View? = null
+    private var homeCache: HomeScreenView? = null
+    private var homeKey: HomeCacheKey? = null
+    private var appsCache: AppsScreenView? = null
+    private var appsKey: AppsCacheKey? = null
+
+    private data class HomeCacheKey(val config: LauncherConfig, val revision: Long)
+    private data class AppsCacheKey(
+        val config: LauncherConfig,
+        val revision: Long,
+        val manage: Boolean
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private val hideFlash = Runnable { flashText.visibility = View.GONE }
@@ -241,9 +252,27 @@ class MainActivity : Activity() {
                 else -> 2
             }
         )
-        val view = when (screen) {
-            Screen.Home -> HomeScreenView(this, controller)
-            Screen.Apps -> AppsScreenView(this, controller)
+        val view: View = when (screen) {
+            // Reuse the paged screens while their inputs are unchanged; this
+            // avoids rebinding every icon when navigating back and forth.
+            Screen.Home -> {
+                val key = HomeCacheKey(config, controller.homeRevision())
+                homeCache?.takeIf { homeKey == key }
+                    ?: HomeScreenView(this, controller).also {
+                        homeCache = it
+                        homeKey = key
+                    }
+            }
+            Screen.Apps -> {
+                val key = AppsCacheKey(
+                    config, controller.homeRevision(), controller.state.manageMode
+                )
+                appsCache?.takeIf { appsKey == key }
+                    ?: AppsScreenView(this, controller).also {
+                        appsCache = it
+                        appsKey = key
+                    }
+            }
             Screen.SettingsHome -> SettingsHomeView(this, controller)
             is Screen.Settings -> SettingsCategoryView(this, controller, screen.category)
             Screen.ClockGallery -> ClockGalleryView(this, controller)
@@ -259,18 +288,17 @@ class MainActivity : Activity() {
         // Both calls run before the next traversal, so no frame ever shows an
         // empty host either way; detach first so two full-screen pages are
         // never attached to the same host.
-        if (previous != null && previous !== view && previous.parent === contentHost) {
-            contentHost.removeView(previous)
+        if (view !== previous || view.parent !== contentHost) {
+            if (previous != null && previous !== view && previous.parent === contentHost) {
+                contentHost.removeView(previous)
+            }
+            contentHost.addView(view, match())
         }
-        contentHost.addView(view, match())
         if (view is ScreenView) view.onTick()
-        Typography.applyToTree(view, this, config.fontWeight)
+        Typography.applyToTree(view, this, config.fontWeight, customTypeface)
         Typography.applyToTree(bottomNav, this, config.fontWeight)
         renderOverlay()
         styleOverlay(customTypeface)
-        if (customTypeface != null) {
-            Typography.applyTypefaceToTree(view, customTypeface)
-        }
     }
 
     /**
@@ -285,12 +313,9 @@ class MainActivity : Activity() {
 
     private fun styleOverlay(customTypeface: Typeface?) {
         val config = controller.config()
-        Typography.applyToTree(overlayHost, this, config.fontWeight)
+        Typography.applyToTree(overlayHost, this, config.fontWeight, customTypeface)
         Typography.apply(flashText, this, config.fontWeight)
-        if (customTypeface != null) {
-            Typography.applyTypefaceToTree(overlayHost, customTypeface)
-            flashText.setTypeface(customTypeface)
-        }
+        if (customTypeface != null) flashText.setTypeface(customTypeface)
     }
 
     private fun applyNavigationLayout(force: Boolean = false) {
@@ -572,7 +597,7 @@ class MainActivity : Activity() {
     private fun handleBackupIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        controller.importBackupFromUri(uri)
+        controller.onBackupImport(uri)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
@@ -585,6 +610,11 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // Cached paged views captured the old orientation's geometry.
+        homeCache = null
+        homeKey = null
+        appsCache = null
+        appsKey = null
         render()
     }
 

@@ -31,4 +31,28 @@ object NavLayout {
         val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) context.resources.getDimensionPixelSize(id) else Ui.dp(context, 24f)
     }
+
+    data class ContentSize(
+        val appWidth: Int,
+        val appHeight: Int,
+        val contentWidth: Int,
+        val contentHeight: Int,
+        val landscape: Boolean,
+        val sideWidth: Int,
+        val navHeight: Int
+    )
+
+    /** Screen and content dimensions used by the real-size previews. */
+    fun contentSize(context: Context): ContentSize {
+        val dm = context.resources.displayMetrics
+        val status = statusBarHeightPx(context)
+        val appW = dm.widthPixels.coerceAtLeast(1)
+        val appH = (dm.heightPixels - status).coerceAtLeast(1)
+        val landscape = isLandscape(context)
+        val sideW = sideWidthPx(context)
+        val navH = bottomHeightPx(context)
+        val contentW = (if (landscape) appW - sideW else appW).coerceAtLeast(1)
+        val contentH = (if (landscape) appH else appH - navH).coerceAtLeast(1)
+        return ContentSize(appW, appH, contentW, contentH, landscape, sideW, navH)
+    }
 }

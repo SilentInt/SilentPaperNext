@@ -22,11 +22,14 @@ object QrCodes {
         hints[EncodeHintType.MARGIN] = 1
         val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
+        val pixels = IntArray(sizePx * sizePx)
+        var i = 0
         for (y in 0 until sizePx) {
             for (x in 0 until sizePx) {
-                bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+                pixels[i++] = if (matrix[x, y]) Color.BLACK else Color.WHITE
             }
         }
+        bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
         return bitmap
     }
 }

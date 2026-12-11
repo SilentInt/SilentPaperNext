@@ -34,20 +34,11 @@ object Ui {
         cornerRadius = dp(context, radiusDp).toFloat()
     }
 
-    fun capsule(
-        context: Context,
-        selected: Boolean,
-        filled: Boolean = false
-    ): GradientDrawable = GradientDrawable().apply {
+    fun capsule(context: Context, selected: Boolean): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dp(context, 999f).toFloat()
-        if (filled) {
-            setColor(INK)
-            setStroke(dp(context, 1f), INK)
-        } else {
-            setColor(PAPER)
-            setStroke(dp(context, if (selected) 2f else 1f), if (selected) INK else HAIRLINE)
-        }
+        setColor(PAPER)
+        setStroke(dp(context, if (selected) 2f else 1f), if (selected) INK else HAIRLINE)
     }
 
     fun label(

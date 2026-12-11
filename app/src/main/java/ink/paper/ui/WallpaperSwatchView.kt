@@ -19,6 +19,7 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
         val THUMB_EXECUTOR = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
             Thread(r, "wallpaper-thumb")
         }
+        val THUMB_CACHE = android.util.LruCache<String, Bitmap>(32)
     }
 
     var kind: WallpaperKind = WallpaperKind.PAPER
@@ -27,6 +28,7 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
         set(value) { field = value; invalidate() }
     var imagePath: String = ""
         set(value) {
+            if (field == value) return
             field = value
             loadThumb(value)
         }
@@ -48,45 +50,6 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
         canvas.drawColor(Ui.PAPER)
         when (kind) {
             WallpaperKind.PAPER -> {}
-            WallpaperKind.FIBER -> {
-                paint.color = 0x1E000000
-                paint.strokeWidth = 1f
-                var y = 0f
-                while (y < h) {
-                    canvas.drawLine(0f, y, w, y, paint)
-                    y += Ui.dp(context, 4f)
-                }
-            }
-            WallpaperKind.GRID -> {
-                paint.color = 0x24000000
-                paint.strokeWidth = 1f
-                val step = Ui.dp(context, 14f)
-                var x = 0
-                while (x < w) {
-                    canvas.drawLine(x.toFloat(), 0f, x.toFloat(), h, paint)
-                    x += step
-                }
-                var y = 0
-                while (y < h) {
-                    canvas.drawLine(0f, y.toFloat(), w, y.toFloat(), paint)
-                    y += step
-                }
-            }
-            WallpaperKind.DOTS -> {
-                paint.color = 0x3A000000
-                paint.style = Paint.Style.FILL
-                val step = Ui.dp(context, 7f)
-                var y = step / 2f
-                while (y < h) {
-                    var x = step / 2f
-                    while (x < w) {
-                        canvas.drawCircle(x, y, Ui.dp(context, 1.2f).toFloat(), paint)
-                        x += step
-                    }
-                    y += step
-                }
-                paint.style = Paint.Style.STROKE
-            }
             WallpaperKind.IMAGE -> {
                 val b = thumb
                 if (b != null && !b.isRecycled) {
@@ -106,6 +69,9 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
                     canvas.drawLine(cx, cy - h * 0.02f, cx + w * 0.20f, cy + h * 0.14f, line)
                 }
             }
+            else -> WallpaperPatterns.draw(
+                canvas, context, kind, w, h, paint, WallpaperPatterns.SWATCH
+            )
         }
         line.color = if (chosen) Ui.INK else Ui.HAIRLINE
         line.strokeWidth = Ui.dp(context, if (chosen) 2f else 1f).toFloat()
@@ -119,6 +85,13 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
             invalidate()
             return
         }
+        val file = java.io.File(path)
+        val key = "$path|${file.lastModified()}|${file.length()}"
+        THUMB_CACHE.get(key)?.let {
+            thumb = it
+            invalidate()
+            return
+        }
         THUMB_EXECUTOR.execute {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, bounds)
@@ -126,11 +99,9 @@ class WallpaperSwatchView(context: Context) : android.view.View(context) {
             while (bounds.outWidth / (sample * 2) >= 160 && bounds.outHeight / (sample * 2) >= 160) sample *= 2
             val bmp = BitmapFactory.decodeFile(path,
                 BitmapFactory.Options().apply { inSampleSize = sample })
+            if (bmp != null) THUMB_CACHE.put(key, bmp)
             post {
-                if (gen != thumbGen) {
-                    bmp?.recycle()
-                    return@post
-                }
+                if (gen != thumbGen) return@post
                 thumb = bmp
                 invalidate()
             }

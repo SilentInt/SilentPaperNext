@@ -12,15 +12,6 @@ object Typography {
     @Volatile
     var globalTypeface: android.graphics.Typeface? = null
 
-    fun applyTypefaceToTree(view: View, typeface: android.graphics.Typeface) {
-        if (view is TextView) {
-            val style = view.typeface?.style ?: android.graphics.Typeface.NORMAL
-            view.setTypeface(typeface, style)
-        } else if (view is ViewGroup) {
-            for (i in 0 until view.childCount) applyTypefaceToTree(view.getChildAt(i), typeface)
-        }
-    }
-
     fun strokePx(context: Context, weight: FontWeight): Float {
         val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
         return when (weight) {
@@ -33,13 +24,10 @@ object Typography {
     fun apply(textView: TextView, context: Context, weight: FontWeight) {
         val paint = textView.paint
         val stroke = strokePx(context, weight)
-        if (stroke > 0f) {
-            paint.style = Paint.Style.FILL_AND_STROKE
-            paint.strokeWidth = stroke
-        } else {
-            paint.style = Paint.Style.FILL
-            paint.strokeWidth = 0f
-        }
+        val style = if (stroke > 0f) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
+        if (paint.style == style && paint.strokeWidth == stroke) return
+        paint.style = style
+        paint.strokeWidth = stroke
         textView.invalidate()
     }
 
@@ -48,6 +36,26 @@ object Typography {
             apply(view, context, weight)
         } else if (view is ViewGroup) {
             for (i in 0 until view.childCount) applyToTree(view.getChildAt(i), context, weight)
+        }
+    }
+
+    /** Applies weight and an optional custom typeface in a single traversal. */
+    fun applyToTree(
+        view: View,
+        context: Context,
+        weight: FontWeight,
+        typeface: android.graphics.Typeface?
+    ) {
+        if (view is TextView) {
+            apply(view, context, weight)
+            if (typeface != null) {
+                val style = view.typeface?.style ?: android.graphics.Typeface.NORMAL
+                view.setTypeface(typeface, style)
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyToTree(view.getChildAt(i), context, weight, typeface)
+            }
         }
     }
 }

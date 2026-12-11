@@ -30,15 +30,14 @@ class RealAppsPreviewView(
     init {
         clipChildren = true
         isClickable = false
-        val dm = resources.displayMetrics
-        val status = NavLayout.statusBarHeightPx(context)
-        val appW = dm.widthPixels.coerceAtLeast(1)
-        val appH = (dm.heightPixels - status).coerceAtLeast(1)
-        val landscape = NavLayout.isLandscape(context)
-        val sideW = NavLayout.sideWidthPx(context)
-        val navH = NavLayout.bottomHeightPx(context)
-        val contentW = (if (landscape) appW - sideW else appW).coerceAtLeast(1)
-        val contentH = (if (landscape) appH else appH - navH).coerceAtLeast(1)
+        val size = NavLayout.contentSize(context)
+        val appW = size.appWidth
+        val appH = size.appHeight
+        val landscape = size.landscape
+        val sideW = size.sideWidth
+        val navH = size.navHeight
+        val contentW = size.contentWidth
+        val contentH = size.contentHeight
         val headerH = Ui.dp(context, 48f)
         val pageH = Ui.dp(context, 24f)
         val config = controller.config()

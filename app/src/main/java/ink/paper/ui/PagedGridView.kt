@@ -116,29 +116,44 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
         if (!manageMode) return
         for (holder in holders) {
             val entry = holder.entry ?: continue
-            val isSelected = selected.contains(entry.packageName)
-            val isHidden = hidden.contains(entry.packageName) || entry.hidden
-            val decor = when {
-                isSelected -> 1
-                isHidden -> 2
-                else -> 0
+            applyDecor(holder, entry)
+        }
+    }
+
+    private fun isHiddenEntry(entry: AppEntry): Boolean =
+        hidden.contains(entry.packageName) || entry.hidden
+
+    /** Applies selection/hidden border and marker state to one holder. */
+    private fun applyDecor(holder: Holder, entry: AppEntry) {
+        val isSelected = selected.contains(entry.packageName)
+        val isHidden = isHiddenEntry(entry)
+        val decor = when {
+            manageMode && isSelected -> 1
+            isHidden -> 2
+            else -> 0
+        }
+        if (holder.decor != decor) {
+            holder.decor = decor
+            holder.root.background = when (decor) {
+                1 -> selectedBorder()
+                2 -> dashedBorder()
+                else -> null
             }
-            if (holder.decor != decor) {
-                holder.decor = decor
-                holder.root.background = when (decor) {
-                    1 -> selectedBorder()
-                    2 -> dashedBorder()
-                    else -> null
-                }
-            }
-            val text = when {
+        }
+        if (manageMode) {
+            holder.marker.visibility = View.VISIBLE
+            holder.marker.text = when {
                 isSelected -> "●"
                 isHidden -> "隐"
                 else -> "○"
             }
-            if (holder.marker.text != text) holder.marker.text = text
-            val color = if (isSelected) Ui.INK else Ui.MUTED
-            if (holder.marker.currentTextColor != color) holder.marker.setTextColor(color)
+            holder.marker.setTextColor(if (isSelected) Ui.INK else Ui.MUTED)
+        } else if (isHidden) {
+            holder.marker.visibility = View.VISIBLE
+            holder.marker.text = "隐"
+            holder.marker.setTextColor(Ui.INK)
+        } else {
+            holder.marker.visibility = View.GONE
         }
     }
 
@@ -299,39 +314,11 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
         icons.loadAsync(entry) { drawable ->
             if (holder.key == key && drawable != null) holder.icon.setImageDrawable(drawable)
         }
-        val isHidden = hidden.contains(entry.packageName) || entry.hidden
-        val isSelected = selected.contains(entry.packageName)
-        val decor = when {
-            manageMode && isSelected -> 1
-            isHidden -> 2
-            else -> 0
-        }
-        if (holder.decor != decor) {
-            holder.decor = decor
-            holder.root.background = when (decor) {
-                1 -> selectedBorder()
-                2 -> dashedBorder()
-                else -> null
-            }
-        }
+        applyDecor(holder, entry)
         if (manageMode) {
-            holder.marker.visibility = View.VISIBLE
-            holder.marker.text = when {
-                isSelected -> "●"
-                isHidden -> "隐"
-                else -> "○"
-            }
-            holder.marker.setTextColor(if (isSelected) Ui.INK else Ui.MUTED)
             holder.root.setOnClickListener { listener?.onClick(entry) }
             holder.root.setOnLongClickListener(null)
         } else {
-            if (isHidden) {
-                holder.marker.visibility = View.VISIBLE
-                holder.marker.text = "隐"
-                holder.marker.setTextColor(Ui.INK)
-            } else {
-                holder.marker.visibility = View.GONE
-            }
             holder.root.setOnClickListener { listener?.onClick(entry) }
             holder.root.setOnLongClickListener {
                 listener?.onLongClick(entry)

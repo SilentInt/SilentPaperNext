@@ -84,10 +84,7 @@ class FontRepository(private val context: Context) {
     }
 
     fun customTypeface(config: LauncherConfig): Typeface? {
-        val path = config.fontPath
-        if (path.isBlank()) return null
-        val file = File(path)
-        if (!file.exists()) return null
+        if (config.fontPath.isBlank() || !File(config.fontPath).exists()) return null
         return displayTypeface(config)
     }
 

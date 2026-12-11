@@ -88,7 +88,7 @@ class WallpaperPickerView(context: Context, private val controller: LauncherCont
             rows.add(actionRow(
                 if (android.os.Build.VERSION.SDK_INT >= 30) "授权所有文件访问以浏览图片"
                 else "允许存储权限以浏览图片", ""
-            ) { controller.requestStorageScanPermission() })
+            ) { controller.requestFontScanPermission() })
         }
         rows.add(note("扫描目录：/sdcard/Pictures、DCIM、Download、wifi_transfer"))
         if (!WallpaperSlots.isSet(active) && WallpaperSlots.isSet(other)) {

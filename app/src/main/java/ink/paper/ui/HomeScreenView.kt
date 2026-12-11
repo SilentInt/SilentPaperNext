@@ -2,7 +2,6 @@ package ink.paper.ui
 
 import android.content.Context
 import android.view.Gravity
-import android.widget.LinearLayout
 import ink.paper.LauncherController
 import ink.paper.core.Align
 import ink.paper.core.HomeLayout
@@ -16,8 +15,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
 
-class HomeScreenView(context: Context, private val controller: LauncherController) :
-    LinearLayout(context), ScreenView {
+class HomeScreenView(context: Context, controller: LauncherController) :
+    PagedScreenView(context, controller) {
 
     private val config = controller.config()
     private val scale = controller.fonts.textScale(config)
@@ -27,13 +26,11 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
     private val pageBar = PageBarView(context)
     private val slogan = Ui.label(context, "", 9f * scale, Ui.MUTED, gravity = Gravity.CENTER)
     private var profile: LayoutProfile
-    private val pager = PageState()
-    private var lastRevision: Long = controller.homeRevision()
-    private var lastBuildW: Int = 0
-    private var lastBuildH: Int = 0
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFormat = SimpleDateFormat("M月d日 EEEE", Locale.CHINA)
+    private var lastDayKey = Long.MIN_VALUE
+    private var lastDate = ""
 
     init {
         orientation = VERTICAL
@@ -138,14 +135,13 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
         text.setPadding(left, Ui.dp(context, 4f), right, 0)
     }
 
-    private fun rebuild() {
-        if (width > 0 && height > 0) rebuildWith(width, height)
+    override fun rebuild() {
+        rebuildIfSized()
     }
 
-    private fun rebuildWith(w: Int, h: Int) {
+    override fun rebuildWith(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
-        lastBuildW = w
-        lastBuildH = h
+        markBuilt(w, h)
         val config = controller.config()
         val scale = controller.fonts.textScale(config)
         updateSlogan()
@@ -225,23 +221,19 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
         Typography.applyToTree(pageBar, context, config.fontWeight)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w != lastBuildW || h != lastBuildH) post { rebuild() }
-    }
-
     override fun onTick() {
         val now = Date()
-        val hh = timeFormat.format(now).substring(0, 2)
-        val mm = timeFormat.format(now).substring(3, 5)
+        val time = timeFormat.format(now)
+        // The date only changes once a day; skip formatting it every tick.
+        val dayKey = now.time / 86_400_000L
+        if (dayKey != lastDayKey) {
+            lastDayKey = dayKey
+            lastDate = dateFormat.format(now)
+        }
         // Clock and list are refreshed in this same tick when app data (usage,
         // hidden/pinned, labels) changed while another app was in front.
-        clock.update(hh, mm, dateFormat.format(now),
+        clock.update(time.substring(0, 2), time.substring(3, 5), lastDate,
             controller.battery(), controller.network(), controller.bluetoothAvailable())
-        val revision = controller.homeRevision()
-        if (revision != lastRevision) {
-            lastRevision = revision
-            rebuild()
-        }
+        if (revisionChanged()) rebuild()
     }
 }

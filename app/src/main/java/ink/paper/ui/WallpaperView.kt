@@ -57,7 +57,9 @@ class WallpaperView(context: Context) : View(context) {
         dim = newDim
         path = newPath
         if (newKind == WallpaperKind.IMAGE && path.isNotBlank()) {
-            renderImage(path, newDim)
+            // Before the first layout the view has no size; onSizeChanged
+            // renders it once the real dimensions are known.
+            if (width > 0 && height > 0) renderImage(path, newDim)
         } else {
             bitmap?.let { if (!it.isRecycled) it.recycle() }
             bitmap = null
@@ -111,59 +113,31 @@ class WallpaperView(context: Context) : View(context) {
             WallpaperKind.IMAGE -> {
                 val b = bitmap
                 if (b != null && !b.isRecycled) {
-                    val scale = maxOf(width.toFloat() / b.width, height.toFloat() / b.height)
-                    val dx = (width - b.width * scale) * 0.5f
-                    val dy = (height - b.height * scale) * 0.5f
-                    val m = Matrix().apply {
-                        setScale(scale, scale)
-                        postTranslate(dx, dy)
+                    // The processed bitmap is created at the view size; only
+                    // fall back to scaling if the view changed since.
+                    if (b.width == width && b.height == height) {
+                        canvas.drawBitmap(b, 0f, 0f, null)
+                    } else {
+                        val scale = maxOf(width.toFloat() / b.width, height.toFloat() / b.height)
+                        val dx = (width - b.width * scale) * 0.5f
+                        val dy = (height - b.height * scale) * 0.5f
+                        val m = Matrix().apply {
+                            setScale(scale, scale)
+                            postTranslate(dx, dy)
+                        }
+                        canvas.drawBitmap(b, m, bitmapPaint)
                     }
-                    canvas.drawBitmap(b, m, bitmapPaint)
                 } else {
                     canvas.drawColor(Color.WHITE)
                 }
             }
-            WallpaperKind.FIBER -> {
+            WallpaperKind.FIBER, WallpaperKind.GRID, WallpaperKind.DOTS -> {
                 canvas.drawColor(Color.WHITE)
-                patternPaint.strokeWidth = 1f
-                patternPaint.color = 0x1A000000
-                var y = 0
-                while (y < height) {
-                    canvas.drawLine(0f, y.toFloat(), width.toFloat(), y.toFloat(), patternPaint)
-                    y += 4
-                }
-            }
-            WallpaperKind.GRID -> {
-                canvas.drawColor(Color.WHITE)
-                patternPaint.strokeWidth = 1f
-                patternPaint.color = 0x22000000
-                val step = Ui.dp(context, 18f)
-                var x = 0
-                while (x < width) {
-                    canvas.drawLine(x.toFloat(), 0f, x.toFloat(), height.toFloat(), patternPaint)
-                    x += step
-                }
-                var y = 0
-                while (y < height) {
-                    canvas.drawLine(0f, y.toFloat(), width.toFloat(), y.toFloat(), patternPaint)
-                    y += step
-                }
-            }
-            WallpaperKind.DOTS -> {
-                canvas.drawColor(Color.WHITE)
-                patternPaint.style = Paint.Style.FILL
-                patternPaint.color = 0x36000000
-                val step = Ui.dp(context, 9f)
-                var y = step / 2
-                while (y < height) {
-                    var x = step / 2
-                    while (x < width) {
-                        canvas.drawCircle(x.toFloat(), y.toFloat(), Ui.dp(context, 1.2f).toFloat(), patternPaint)
-                        x += step
-                    }
-                    y += step
-                }
-                patternPaint.style = Paint.Style.STROKE
+                WallpaperPatterns.draw(
+                    canvas, context, kind,
+                    width.toFloat(), height.toFloat(),
+                    patternPaint, WallpaperPatterns.FULL
+                )
             }
         }
     }
