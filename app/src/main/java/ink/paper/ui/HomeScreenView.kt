@@ -9,6 +9,7 @@ import ink.paper.core.HomeLayout
 import ink.paper.core.LayoutProfile
 import ink.paper.core.Screen
 import ink.paper.core.pageCount
+import ink.paper.util.Typography
 import ink.paper.util.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -170,6 +171,10 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             val pageSize = gm.columns * gm.rows
             val pages = pageCount(visible.size, pageSize)
             val page = controller.state.homePage.coerceIn(0, pages - 1)
+            // Hiding apps can shrink the page count under the saved index.
+            // Persist the clamped page, otherwise restoring the apps later
+            // jumps to the old out-of-range page instead of the one shown.
+            if (page != controller.state.homePage) controller.setHomePageQuiet(page)
             currentPages = pages
             currentPage = page
             val slice = visible.drop(page * pageSize).take(pageSize)
@@ -199,6 +204,7 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             val rows = tm.rowsPerPage
             val pages = pageCount(visible.size, rows)
             val page = controller.state.homePage.coerceIn(0, pages - 1)
+            if (page != controller.state.homePage) controller.setHomePageQuiet(page)
             currentPages = pages
             currentPage = page
             val slice = visible.drop(page * rows).take(rows)
@@ -218,6 +224,9 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             t.requestLayout()
             pageBar.setPages(pages, page)
         }
+        // Quiet page flips rebuild the page bar without going through
+        // MainActivity.render(), so re-apply the configured weight here.
+        Typography.applyToTree(pageBar, context, config.fontWeight)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

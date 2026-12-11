@@ -92,7 +92,13 @@ class IconRepository(context: Context) {
     }
 
     fun invalidatePackage(pkg: String) {
-        synchronized(cacheLock) { cache.evictAll(); systemCache.evictAll() }
+        // Only this package's icons are stale; evicting everything makes a
+        // single app update regenerate the whole grid.
+        val prefix = "$pkg/"
+        synchronized(cacheLock) {
+            cache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { cache.remove(it) }
+            systemCache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { systemCache.remove(it) }
+        }
         runCatching {
             File(appContext.cacheDir, "line_icons").listFiles()
                 ?.filter { it.name.startsWith(safe(pkg) + "_") }

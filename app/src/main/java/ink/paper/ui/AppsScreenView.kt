@@ -8,6 +8,7 @@ import android.widget.TextView
 import ink.paper.LauncherController
 import ink.paper.core.LayoutProfile
 import ink.paper.core.pageCount
+import ink.paper.util.Typography
 import ink.paper.util.Ui
 
 class AppsScreenView(context: Context, private val controller: LauncherController) :
@@ -121,6 +122,9 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         actionChip("显示") { controller.batchHide(false) }
         actionChip("卸载") { controller.uninstallSelected() }
         actionChip("完成") { controller.exitManage() }
+        // Rebuilt from scratch on tick/quiet rebuilds, which do not pass
+        // through MainActivity.render(); restore the configured weight.
+        Typography.applyToTree(manageBar, context, controller.config().fontWeight)
     }
 
     private fun actionChip(text: String, click: () -> Unit) {
@@ -166,6 +170,9 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         val pageSize = p.grid.pageSize
         val pages = pageCount(apps.size, pageSize)
         val page = controller.state.appsPage.coerceIn(0, pages - 1)
+        // Hiding apps can shrink the page count under the saved index; keep
+        // the clamped page so the next longer list does not jump elsewhere.
+        if (page != controller.state.appsPage) controller.setAppsPageQuiet(page)
         currentPages = pages
         currentPage = page
         val slice = apps.drop(page * pageSize).take(pageSize)
@@ -174,6 +181,9 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         while (cells.size < pageSize) cells.add(null)
         grid.setApps(cells, controller.state.manageMode, controller.state.selected, controller.appData.hidden())
         pageBar.setPages(pages, page)
+        // Quiet page flips bypass MainActivity.render(), so re-apply the
+        // configured weight to the labels setPages() just recreated.
+        Typography.applyToTree(pageBar, context, config.fontWeight)
         if (!controller.state.manageMode) count.text = "${apps.size} 个"
         if (controller.state.manageMode) buildManageBar()
     }
@@ -184,7 +194,9 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
     }
 
     override fun onTick() {
-        if (controller.state.manageMode) buildManageBar()
+        // The bar's actions are static; only the selected count can change
+        // between ticks. Rebuilding it here recreated five views every minute.
+        if (controller.state.manageMode) updateManageCount()
         val revision = controller.homeRevision()
         if (revision != lastRevision) {
             lastRevision = revision

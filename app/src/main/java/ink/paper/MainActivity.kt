@@ -80,8 +80,21 @@ class MainActivity : Activity() {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // Batch installs/updates emit many package broadcasts; coalesce
+            // them so PackageManager and icon caches are refreshed once.
             val pkg = intent?.data?.schemeSpecificPart ?: return
-            controller.onPackageChanged(pkg)
+            pendingPackages.add(pkg)
+            main.removeCallbacks(applyPackageChanges)
+            main.postDelayed(applyPackageChanges, 400L)
+        }
+    }
+
+    private val pendingPackages = LinkedHashSet<String>()
+    private val applyPackageChanges = Runnable {
+        if (pendingPackages.isNotEmpty()) {
+            val packages = pendingPackages.toList()
+            pendingPackages.clear()
+            controller.onPackagesChanged(packages)
         }
     }
 
@@ -244,20 +257,38 @@ class MainActivity : Activity() {
         }
         val previous = currentScreen
         currentScreen = view
-        // Attach the new page first, then detach the old one. Removing first
-        // exposes an empty content host for a frame on e-ink panels.
-        contentHost.addView(view, match())
+        // Both calls run before the next traversal, so no frame ever shows an
+        // empty host either way; detach first so two full-screen pages are
+        // never attached to the same host.
         if (previous != null && previous !== view && previous.parent === contentHost) {
             contentHost.removeView(previous)
         }
+        contentHost.addView(view, match())
         if (view is ScreenView) view.onTick()
         Typography.applyToTree(view, this, config.fontWeight)
         Typography.applyToTree(bottomNav, this, config.fontWeight)
         renderOverlay()
+        styleOverlay(customTypeface)
+        if (customTypeface != null) {
+            Typography.applyTypefaceToTree(view, customTypeface)
+        }
+    }
+
+    /**
+     * Repaint only the sheet/flash layer. Opening, closing or toggling a
+     * sheet leaves the page content untouched, so the screen below keeps its
+     * existing views instead of being rebuilt (and fully refreshed on e-ink).
+     */
+    fun renderOverlayOnly() {
+        renderOverlay()
+        styleOverlay(controller.fonts.customTypeface(controller.config()))
+    }
+
+    private fun styleOverlay(customTypeface: Typeface?) {
+        val config = controller.config()
         Typography.applyToTree(overlayHost, this, config.fontWeight)
         Typography.apply(flashText, this, config.fontWeight)
         if (customTypeface != null) {
-            Typography.applyTypefaceToTree(view, customTypeface)
             Typography.applyTypefaceToTree(overlayHost, customTypeface)
             flashText.setTypeface(customTypeface)
         }
@@ -521,7 +552,10 @@ class MainActivity : Activity() {
             }
         } else {
             @Suppress("DEPRECATION")
-            val immersive = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            val immersiveSticky =
+                if (Build.VERSION.SDK_INT >= 19) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0
+            @Suppress("DEPRECATION")
+            val immersive = immersiveSticky or
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or

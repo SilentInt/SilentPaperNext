@@ -112,9 +112,11 @@ object SettingsRows {
         val seek = android.widget.SeekBar(context).apply {
             max = 100
             progress = value.coerceIn(0, 100)
-            progressTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
-            thumbTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Ui.HAIRLINE)
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                progressTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
+                thumbTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Ui.HAIRLINE)
+            }
             setPadding(0, 0, 0, 0)
         }
         seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {

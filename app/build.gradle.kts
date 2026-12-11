@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "ink.paper"
-        minSdk = 21
+        minSdk = 17
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"

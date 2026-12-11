@@ -10,6 +10,7 @@ import java.util.Locale
 class AppDataStore(context: Context) {
 
     private val file = File(context.filesDir, "apps.json")
+    private val writer = JsonFileWriter(file, "app-data-writer")
     private val lock = Any()
     private val localeTag: String = Locale.getDefault().toString()
     private var hidden: MutableSet<String> = LinkedHashSet()
@@ -89,14 +90,8 @@ class AppDataStore(context: Context) {
                 put("labels", JSONObject(labels as Map<*, *>))
             }
         }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        runCatching {
-            tmp.writeText(snapshot.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                if (!tmp.renameTo(file)) file.writeText(snapshot.toString(), Charsets.UTF_8)
-            }
-        }.onFailure { tmp.delete() }
+        // Disk I/O stays off the UI thread; the newest snapshot wins.
+        writer.write(snapshot)
     }
 
     fun exportJson(): JSONObject = synchronized(lock) {

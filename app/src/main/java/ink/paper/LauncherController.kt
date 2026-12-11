@@ -109,7 +109,9 @@ class LauncherController(
     fun allApps(): List<AppEntry> = loadedApps
 
     fun visibleApps(): List<AppEntry> = appRepo.sorted(
-        loadedApps.filter { !it.hidden && !appData.isHidden(it.packageName) },
+        // loadedApps is an async snapshot; its entry.hidden can lag behind
+        // appData (e.g. right after a backup restore). The live set wins.
+        loadedApps.filter { !appData.isHidden(it.packageName) },
         config().sort
     )
 
@@ -136,7 +138,7 @@ class LauncherController(
     fun back() {
         if (state.sheet != null) {
             state = state.copy(sheet = null)
-            notifyNow()
+            notifyOverlay()
             return
         }
         if (state.manageMode) {
@@ -198,7 +200,7 @@ class LauncherController(
 
     fun showSheet(sheet: Sheet?) {
         state = state.copy(sheet = sheet)
-        notifyNow()
+        notifyOverlay()
     }
 
     fun launch(entry: AppEntry) = appRepo.launch(entry)
@@ -351,11 +353,14 @@ class LauncherController(
     }
 
     fun pickWallpaper() {
-        val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
+        // ACTION_OPEN_DOCUMENT is API 19+; GET_CONTENT still exists on 4.2.
+        if (Build.VERSION.SDK_INT >= 19) {
+            val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            if (runCatching { activity.startActivityForResult(open, REQ_WALLPAPER) }.isSuccess) return
         }
-        if (runCatching { activity.startActivityForResult(open, REQ_WALLPAPER) }.isSuccess) return
         val get = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
@@ -405,13 +410,23 @@ class LauncherController(
     }
 
     fun pickFont() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("font/ttf", "font/otf", "application/octet-stream", "application/x-font-ttf"))
         }
-        runCatching { activity.startActivityForResult(intent, REQ_FONT) }
-            .onFailure { flash("没有可用的文件选择器") }
+        val primary = if (Build.VERSION.SDK_INT >= 19) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                    "font/ttf", "font/otf", "application/octet-stream", "application/x-font-ttf"
+                ))
+            }
+        } else null
+        val started = (primary != null &&
+            runCatching { activity.startActivityForResult(primary, REQ_FONT) }.isSuccess) ||
+            runCatching { activity.startActivityForResult(get, REQ_FONT) }.isSuccess
+        if (!started) flash("没有可用的文件选择器")
     }
 
     fun onFontPicked(uri: Uri?) {
@@ -474,24 +489,48 @@ class LauncherController(
     fun updateBackupOptions(options: Sheet.BackupOptions) {
         if (state.sheet is Sheet.BackupOptions) {
             state = state.copy(sheet = options)
-            notifyNow()
+            notifyOverlay()
         }
     }
 
     fun exportBackup(includeWallpaper: Boolean, includeFont: Boolean) {
         pendingBackupWallpaper = includeWallpaper
         pendingBackupFont = includeFont
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/x-ipbk"
-            putExtra(Intent.EXTRA_TITLE, "paper-backup.ipbk")
+        if (Build.VERSION.SDK_INT >= 19) {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/x-ipbk"
+                putExtra(Intent.EXTRA_TITLE, "paper-backup.ipbk")
+            }
+            if (runCatching { activity.startActivityForResult(intent, REQ_EXPORT) }.isSuccess) return
         }
-        runCatching { activity.startActivityForResult(intent, REQ_EXPORT) }
-            .onFailure { flash("没有可用的文件选择器") }
+        // API 17–18 has no document picker; write to shared storage instead.
+        exportBackupToStorage()
     }
 
     fun onBackupExport(uri: Uri?) {
         if (uri == null) return
+        val export = prepareBackupExport()
+        io.execute {
+            val ok = runCatching {
+                activity.contentResolver.openOutputStream(uri)?.use { raw ->
+                    writeBackupZip(raw, export)
+                } != null
+            }.getOrDefault(false)
+            activity.runOnUiThread {
+                flash(if (ok) "已导出备份 .ipbk" else "导出失败")
+            }
+        }
+    }
+
+    private class BackupExport(
+        val envelope: JSONObject,
+        val portrait: File?,
+        val landscape: File?,
+        val font: File?
+    )
+
+    private fun prepareBackupExport(): BackupExport {
         val includeWallpaper = pendingBackupWallpaper
         val includeFont = pendingBackupFont
         val config = configRepo.current()
@@ -514,34 +553,64 @@ class LauncherController(
             put("config", configJson)
             put("apps", appData.exportJson())
         }
+        return BackupExport(envelope, portraitSource, landscapeSource, fontSource)
+    }
+
+    private fun writeBackupZip(output: java.io.OutputStream, export: BackupExport) {
+        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+            writeZipText(zip, "backup.json", export.envelope.toString(2))
+            export.portrait?.let { copyToZip(zip, "wallpaper.img", it) }
+            export.landscape?.let { copyToZip(zip, "wallpaper-landscape.img", it) }
+            export.font?.let { copyToZip(zip, "font.bin", it) }
+        }
+    }
+
+    private fun exportBackupToStorage() {
+        val export = prepareBackupExport()
         io.execute {
+            val dir = directExportDir()
+            val dest = File(dir, "paper-backup-${System.currentTimeMillis()}.ipbk")
             val ok = runCatching {
-                activity.contentResolver.openOutputStream(uri)?.use { raw ->
-                    ZipOutputStream(BufferedOutputStream(raw)).use { zip ->
-                        writeZipText(zip, "backup.json", envelope.toString(2))
-                        portraitSource?.let { copyToZip(zip, "wallpaper.img", it) }
-                        landscapeSource?.let { copyToZip(zip, "wallpaper-landscape.img", it) }
-                        fontSource?.let { copyToZip(zip, "font.bin", it) }
-                    }
-                } != null
+                dest.outputStream().use { out -> writeBackupZip(out, export) }
+                dest.length() > 0
             }.getOrDefault(false)
+            if (!ok) dest.delete()
             activity.runOnUiThread {
-                flash(if (ok) "已导出备份 .ipbk" else "导出失败")
+                flash(if (ok) "已导出到 ${dest.absolutePath}" else "导出失败")
             }
         }
     }
 
+    private fun directExportDir(): File {
+        @Suppress("DEPRECATION")
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val candidates = ArrayList<File>()
+        candidates.add(downloads)
+        activity.getExternalFilesDir(null)?.let { candidates.add(it) }
+        candidates.add(activity.filesDir)
+        return candidates.firstOrNull { (it.exists() || it.mkdirs()) && it.canWrite() }
+            ?: activity.filesDir
+    }
+
     fun importBackup() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                "application/zip", "application/x-ipbk", "application/json",
-                "application/octet-stream"
-            ))
         }
-        runCatching { activity.startActivityForResult(intent, REQ_IMPORT) }
-            .onFailure { flash("没有可用的文件选择器") }
+        val primary = if (Build.VERSION.SDK_INT >= 19) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                    "application/zip", "application/x-ipbk", "application/json",
+                    "application/octet-stream"
+                ))
+            }
+        } else null
+        val started = (primary != null &&
+            runCatching { activity.startActivityForResult(primary, REQ_IMPORT) }.isSuccess) ||
+            runCatching { activity.startActivityForResult(get, REQ_IMPORT) }.isSuccess
+        if (!started) flash("没有可用的文件选择器")
     }
 
     /** Called by an ACTION_VIEW intent (file manager opens a .ipbk). */
@@ -831,7 +900,7 @@ class LauncherController(
 
     fun showTextInput(title: String, initial: String, onSave: (String) -> Unit) {
         state = state.copy(sheet = Sheet.TextInput(title, initial, onSave))
-        notifyNow()
+        notifyOverlay()
     }
 
     fun onWifiClick() {
@@ -1010,9 +1079,14 @@ class LauncherController(
         activity.showFlash(message)
     }
 
-    fun onPackageChanged(pkg: String) {
-        appRepo.invalidatePackage(pkg)
-        icons.invalidatePackage(pkg)
+    fun onPackageChanged(pkg: String) = onPackagesChanged(listOf(pkg))
+
+    fun onPackagesChanged(packages: Collection<String>) {
+        if (packages.isEmpty()) return
+        for (pkg in packages) {
+            appRepo.invalidatePackage(pkg)
+            icons.invalidatePackage(pkg)
+        }
         reloadApps()
     }
 
@@ -1025,6 +1099,13 @@ class LauncherController(
     private fun notifyNow() {
         if (destroyed) return
         activity.render()
+        onChanged?.invoke()
+    }
+
+    /** Sheet-only changes: repaint the overlay without rebuilding the page. */
+    private fun notifyOverlay() {
+        if (destroyed) return
+        activity.renderOverlayOnly()
         onChanged?.invoke()
     }
 

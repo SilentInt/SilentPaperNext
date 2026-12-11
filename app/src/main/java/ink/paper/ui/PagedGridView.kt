@@ -32,6 +32,11 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
         var key: String? = null
         var entry: AppEntry? = null
         var decor: Int = -1
+        var fitText: String? = null
+        var fitWidth: Float = -1f
+        var fitBaseSp: Float = -1f
+        var fitTypeface: android.graphics.Typeface? = null
+        var fitSp: Float = 0f
     }
 
     var listener: Listener? = null
@@ -77,8 +82,10 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
     fun configure(columns: Int, rows: Int) {
         val c = columns.coerceIn(2, 8)
         // A page can legitimately contain a single row; clamping to 2 would
-        // halve the measured cell height and clip icons/labels.
-        val r = rows.coerceIn(1, 8)
+        // halve the measured cell height and clip icons/labels. The upper
+        // bound matches LayoutProfile (compute/homeGrid cap at 10 rows) so
+        // callers' pageSize and the holder pool cannot disagree.
+        val r = rows.coerceIn(1, 10)
         if (c == this.columns && r == this.rows && holders.size == c * r) return
         this.columns = c
         this.rows = r
@@ -135,17 +142,43 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
         }
     }
 
+    /** Scratch paint so fitting never mutates the visible label repeatedly. */
+    private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     /** Long Chinese labels shrink before they are ellipsized. */
     private fun fitLabel(holder: Holder, text: String, baseSp: Float) {
         val m = metrics ?: return
         val available = (m.cellWidthPx - Ui.dp(context, 16f)).coerceAtLeast(1).toFloat()
-        var sp = baseSp
-        holder.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
-        val paint = holder.label.paint
-        while (sp > 6.5f && paint.measureText(text) > available) {
-            sp -= 0.4f
-            holder.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+        val typeface = holder.label.typeface
+        if (text == holder.fitText && available == holder.fitWidth &&
+            baseSp == holder.fitBaseSp && typeface === holder.fitTypeface
+        ) {
+            holder.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, holder.fitSp)
+            return
         }
+        val paint = measurePaint
+        paint.typeface = typeface
+        paint.textSize = Ui.sp(context, baseSp)
+        val fitted: Float = if (paint.measureText(text) <= available) {
+            baseSp
+        } else {
+            // Binary search the largest size that still fits instead of the
+            // old decrement-and-remeasure loop.
+            var lo = baseSp.coerceAtMost(6.5f)
+            var hi = baseSp
+            repeat(7) {
+                val mid = (lo + hi) / 2f
+                paint.textSize = Ui.sp(context, mid)
+                if (paint.measureText(text) <= available) lo = mid else hi = mid
+            }
+            lo
+        }
+        holder.fitText = text
+        holder.fitWidth = available
+        holder.fitBaseSp = baseSp
+        holder.fitTypeface = typeface
+        holder.fitSp = fitted
+        holder.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fitted)
     }
 
     override fun generateDefaultLayoutParams(): LayoutParams =

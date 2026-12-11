@@ -11,6 +11,8 @@ import java.io.File
 class ConfigRepository(context: Context) {
 
     private val file = File(context.filesDir, "launcher.json")
+    // Must be initialized before `state`: load() can persist a schema upgrade.
+    private val writer = JsonFileWriter(file, "config-writer", pretty = true)
     private var state: LauncherConfig = load()
     private val listeners = ArrayList<(LauncherConfig, Set<ConfigScope>) -> Unit>()
 
@@ -139,17 +141,8 @@ class ConfigRepository(context: Context) {
             put("drawerShowsHidden", config.drawerShowsHidden)
             put("firstRunDone", config.firstRunDone)
         }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        runCatching {
-            tmp.writeText(o.toString(2), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                if (!tmp.renameTo(file)) {
-                    file.writeText(o.toString(2), Charsets.UTF_8)
-                    tmp.delete()
-                }
-            }
-        }.onFailure { tmp.delete() }
+        // Disk I/O stays off the UI thread; the newest snapshot wins.
+        writer.write(o)
     }
 
     /** Export / import helpers for backup. */
