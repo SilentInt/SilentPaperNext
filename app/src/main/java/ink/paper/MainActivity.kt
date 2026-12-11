@@ -26,6 +26,16 @@ import android.widget.TextView
 import ink.paper.core.AppDataStore
 import ink.paper.core.ConfigRepository
 import ink.paper.core.LauncherConfig
+import ink.paper.core.Align
+import ink.paper.core.AppSort
+import ink.paper.core.ClockPosition
+import ink.paper.core.ClockSize
+import ink.paper.core.ClockStyle
+import ink.paper.core.Density
+import ink.paper.core.FontWeight
+import ink.paper.core.HomeLayout
+import ink.paper.core.IconStyle
+import ink.paper.core.TextScale
 import ink.paper.core.Screen
 import ink.paper.core.SettingsCategory
 import ink.paper.data.AppRepository
@@ -69,15 +79,86 @@ class MainActivity : Activity() {
     private lateinit var sheetViews: SheetViews
     private var currentScreen: View? = null
     private var homeCache: HomeScreenView? = null
-    private var homeKey: HomeCacheKey? = null
+    private var homeKey: HomeContentKey? = null
     private var appsCache: AppsScreenView? = null
-    private var appsKey: AppsCacheKey? = null
+    private var appsKey: AppsContentKey? = null
 
-    private data class HomeCacheKey(val config: LauncherConfig, val revision: Long)
-    private data class AppsCacheKey(
-        val config: LauncherConfig,
-        val revision: Long,
-        val manage: Boolean
+    /** Only the config fields HomeScreenView actually reads. */
+    private data class HomeContentKey(
+        val layout: HomeLayout,
+        val density: Density,
+        val gridLines: Boolean,
+        val sort: AppSort,
+        val slogan: String,
+        val sloganOn: Boolean,
+        val hideBars: Boolean,
+        val clockStyle: ClockStyle,
+        val clockSize: ClockSize,
+        val clockPosition: ClockPosition,
+        val clockAlign: Align,
+        val showDate: Boolean,
+        val clockPositionPercent: Int,
+        val fontPath: String,
+        val textScale: TextScale,
+        val fontWeight: FontWeight,
+        val textHomeSize: TextScale,
+        val textAlign: Align,
+        val textPositionPercent: Int,
+        val iconStyle: IconStyle,
+        val iconPack: String,
+        val revision: Long
+    )
+
+    /** Only the config fields AppsScreenView actually reads. */
+    private data class AppsContentKey(
+        val density: Density,
+        val gridLines: Boolean,
+        val sort: AppSort,
+        val fontPath: String,
+        val textScale: TextScale,
+        val fontWeight: FontWeight,
+        val iconStyle: IconStyle,
+        val iconPack: String,
+        val manage: Boolean,
+        val revision: Long
+    )
+
+    private fun LauncherConfig.homeContentKey(revision: Long) = HomeContentKey(
+        layout = homeLayout,
+        density = density,
+        gridLines = gridLines,
+        sort = sort,
+        slogan = slogan,
+        sloganOn = sloganOn,
+        hideBars = hideBars,
+        clockStyle = clockStyle,
+        clockSize = clockSize,
+        clockPosition = clockPosition,
+        clockAlign = clockAlign,
+        showDate = showDate,
+        clockPositionPercent = clockPositionPercent,
+        fontPath = fontPath,
+        textScale = textScale,
+        fontWeight = fontWeight,
+        textHomeSize = textHomeSize,
+        textAlign = textAlign,
+        textPositionPercent = textPositionPercent,
+        iconStyle = iconStyle,
+        iconPack = iconPack,
+        revision = revision
+    )
+
+    private fun LauncherConfig.appsContentKey(revision: Long, manage: Boolean) = AppsContentKey(
+        density = density,
+        gridLines = gridLines,
+        sort = sort,
+        fontPath = fontPath,
+        textScale = textScale,
+        fontWeight = fontWeight,
+        iconStyle = iconStyle,
+        iconPack = iconPack,
+        manage = manage,
+        revision = revision
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -256,7 +337,7 @@ class MainActivity : Activity() {
             // Reuse the paged screens while their inputs are unchanged; this
             // avoids rebinding every icon when navigating back and forth.
             Screen.Home -> {
-                val key = HomeCacheKey(config, controller.homeRevision())
+                val key = config.homeContentKey(controller.homeRevision())
                 homeCache?.takeIf { homeKey == key }
                     ?: HomeScreenView(this, controller).also {
                         homeCache = it
@@ -264,8 +345,8 @@ class MainActivity : Activity() {
                     }
             }
             Screen.Apps -> {
-                val key = AppsCacheKey(
-                    config, controller.homeRevision(), controller.state.manageMode
+                val key = config.appsContentKey(
+                    controller.homeRevision(), controller.state.manageMode
                 )
                 appsCache?.takeIf { appsKey == key }
                     ?: AppsScreenView(this, controller).also {

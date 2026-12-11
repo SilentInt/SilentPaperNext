@@ -16,6 +16,7 @@ import ink.paper.core.AppSort
 import ink.paper.core.ConfigRepository
 import ink.paper.core.LauncherConfig
 import ink.paper.core.LauncherState
+import ink.paper.core.LayoutProfile
 import ink.paper.core.Screen
 import ink.paper.core.SettingsCategory
 import ink.paper.core.Sheet
@@ -25,6 +26,7 @@ import ink.paper.core.WallpaperSlots
 import ink.paper.data.AppRepository
 import ink.paper.data.FontRepository
 import ink.paper.data.IconRepository
+import ink.paper.ui.NavLayout
 import ink.paper.util.BatteryState
 import ink.paper.util.NetworkState
 import ink.paper.util.SystemStatus
@@ -51,6 +53,8 @@ class LauncherController(
     private data class VisibleKey(val apps: Long, val revision: Long, val sort: AppSort)
     private var visibleKey: VisibleKey? = null
     private var visibleCache: List<AppEntry> = emptyList()
+    private var allKey: VisibleKey? = null
+    private var allCache: List<AppEntry> = emptyList()
 
     private var pendingBluetooth = false
     private var pendingAdminLock = false
@@ -79,7 +83,9 @@ class LauncherController(
         // clock and the real app list, not an empty list that fills in later.
         loadedApps = runCatching { appRepo.load() }.getOrDefault(emptyList())
         loadedVersion++
-        icons.preloadSystemIcons(loadedApps)
+        // Only the first visible page needs icons before the first frame;
+        // the full list is preloaded asynchronously afterwards.
+        icons.preloadSystemIcons(loadedApps.take(firstPageIconCount()))
         notifyNow()
         reloadApps()
     }
@@ -95,6 +101,18 @@ class LauncherController(
             activity.runOnUiThread { notifyNow() }
         }
     }
+
+    private fun firstPageIconCount(): Int = runCatching {
+        val config = config()
+        val profile = LayoutProfile.compute(
+            activity,
+            NavLayout.contentWidthPx(activity),
+            NavLayout.contentHeightPx(activity),
+            config,
+            fonts.textScale(config)
+        )
+        profile.grid.pageSize.coerceIn(1, 80)
+    }.getOrDefault(48)
 
     fun visibleApps(): List<AppEntry> {
         val sort = config().sort
@@ -113,7 +131,15 @@ class LauncherController(
 
     fun homeRevision(): Long = appData.revision()
 
-    fun allAppsSorted(): List<AppEntry> = appRepo.sorted(loadedApps, config().sort)
+    fun allAppsSorted(): List<AppEntry> {
+        val sort = config().sort
+        val key = VisibleKey(loadedVersion, appData.revision(), sort)
+        if (key == allKey) return allCache
+        val list = appRepo.sorted(loadedApps, sort)
+        allKey = key
+        allCache = list
+        return list
+    }
 
     fun battery(): BatteryState = SystemStatus.battery(activity)
     fun network(): NetworkState = SystemStatus.network(activity)

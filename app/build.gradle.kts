@@ -51,4 +51,7 @@ android {
 dependencies {
     // The only external library: QR codes for WiFi transfer.
     implementation(files("../libs/zxing-core-3.5.1.jar"))
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
