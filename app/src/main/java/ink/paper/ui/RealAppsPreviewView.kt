@@ -54,7 +54,7 @@ class RealAppsPreviewView(
         }
         header.addView(Ui.label(context, "全部应用", 18f * scale, Ui.INK,
             Typeface.create("serif", Typeface.BOLD)))
-        header.addView(Ui.label(context, "${controller.allApps().size} 个", 10f * scale, Ui.MUTED).apply {
+        header.addView(Ui.label(context, "${controller.visibleApps().size} 个", 10f * scale, Ui.MUTED).apply {
             setPadding(Ui.dp(context, 6f), 0, 0, 0)
         })
         header.addView(LinearLayout(context), LinearLayout.LayoutParams(0, 1, 1f))
@@ -75,7 +75,7 @@ class RealAppsPreviewView(
         val profile = LayoutProfile.compute(
             context, (contentW - Ui.dp(context, 32f)).coerceAtLeast(1), gridH, config, scale
         )
-        val apps = controller.allAppsSorted()
+        val apps = controller.visibleApps()
         val pageSize = profile.grid.pageSize
         val pages = pageCount(apps.size, pageSize)
         val grid = PagedGridView(context, controller.icons).apply {

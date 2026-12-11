@@ -242,9 +242,14 @@ class MainActivity : Activity() {
             Screen.About -> AboutScreenView(this, controller)
             Screen.Setup -> SetupScreenView(this, controller)
         }
+        val previous = currentScreen
         currentScreen = view
-        contentHost.removeAllViews()
+        // Attach the new page first, then detach the old one. Removing first
+        // exposes an empty content host for a frame on e-ink panels.
         contentHost.addView(view, match())
+        if (previous != null && previous !== view && previous.parent === contentHost) {
+            contentHost.removeView(previous)
+        }
         if (view is ScreenView) view.onTick()
         Typography.applyToTree(view, this, config.fontWeight)
         Typography.applyToTree(bottomNav, this, config.fontWeight)

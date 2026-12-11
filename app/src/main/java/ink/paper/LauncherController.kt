@@ -108,7 +108,10 @@ class LauncherController(
 
     fun allApps(): List<AppEntry> = loadedApps
 
-    fun visibleApps(): List<AppEntry> = appRepo.sorted(loadedApps.filter { !it.hidden }, config().sort)
+    fun visibleApps(): List<AppEntry> = appRepo.sorted(
+        loadedApps.filter { !it.hidden && !appData.isHidden(it.packageName) },
+        config().sort
+    )
 
     fun homeRevision(): Long = appData.revision()
 
@@ -162,13 +165,21 @@ class LauncherController(
     }
 
     fun setHomePage(page: Int) {
-        state = state.copy(homePage = page)
+        setHomePageQuiet(page)
         notifyNow()
     }
 
+    fun setHomePageQuiet(page: Int) {
+        if (state.homePage != page) state = state.copy(homePage = page)
+    }
+
     fun setAppsPage(page: Int) {
-        state = state.copy(appsPage = page)
+        setAppsPageQuiet(page)
         notifyNow()
+    }
+
+    fun setAppsPageQuiet(page: Int) {
+        if (state.appsPage != page) state = state.copy(appsPage = page)
     }
 
     fun setSettingsPage(page: Int) {
@@ -224,8 +235,8 @@ class LauncherController(
     fun toggleSelected(entry: AppEntry) {
         val next = state.selected.toMutableSet()
         if (!next.add(entry.packageName)) next.remove(entry.packageName)
+        // Selection only changes markers/borders; do not rebuild the page.
         state = state.copy(selected = next)
-        notifyNow()
     }
 
     fun batchHide(hide: Boolean) {

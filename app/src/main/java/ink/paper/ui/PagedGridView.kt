@@ -76,7 +76,9 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
 
     fun configure(columns: Int, rows: Int) {
         val c = columns.coerceIn(2, 8)
-        val r = rows.coerceIn(2, 8)
+        // A page can legitimately contain a single row; clamping to 2 would
+        // halve the measured cell height and clip icons/labels.
+        val r = rows.coerceIn(1, 8)
         if (c == this.columns && r == this.rows && holders.size == c * r) return
         this.columns = c
         this.rows = r
@@ -107,13 +109,28 @@ class PagedGridView(context: Context, private val icons: IconRepository) : ViewG
         if (!manageMode) return
         for (holder in holders) {
             val entry = holder.entry ?: continue
+            val isSelected = selected.contains(entry.packageName)
+            val isHidden = hidden.contains(entry.packageName) || entry.hidden
+            val decor = when {
+                isSelected -> 1
+                isHidden -> 2
+                else -> 0
+            }
+            if (holder.decor != decor) {
+                holder.decor = decor
+                holder.root.background = when (decor) {
+                    1 -> selectedBorder()
+                    2 -> dashedBorder()
+                    else -> null
+                }
+            }
             val text = when {
-                selected.contains(entry.packageName) -> "●"
-                hidden.contains(entry.packageName) -> "隐"
+                isSelected -> "●"
+                isHidden -> "隐"
                 else -> "○"
             }
             if (holder.marker.text != text) holder.marker.text = text
-            val color = if (selected.contains(entry.packageName)) Ui.INK else Ui.MUTED
+            val color = if (isSelected) Ui.INK else Ui.MUTED
             if (holder.marker.currentTextColor != color) holder.marker.setTextColor(color)
         }
     }

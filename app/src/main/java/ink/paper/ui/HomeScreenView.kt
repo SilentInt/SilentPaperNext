@@ -78,10 +78,10 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
                         controller.showSheet(ink.paper.core.Sheet.AppActions(entry))
                     }
                     override fun onNextPage() {
-                        if (currentPage < currentPages - 1) controller.setHomePage(currentPage + 1)
+                        if (currentPage < currentPages - 1) goToPage(currentPage + 1)
                     }
                     override fun onPrevPage() {
-                        if (currentPage > 0) controller.setHomePage(currentPage - 1)
+                        if (currentPage > 0) goToPage(currentPage - 1)
                     }
                 }
             }
@@ -98,12 +98,19 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
         slogan.setPadding(Ui.dp(context, 16f), Ui.dp(context, 3f), Ui.dp(context, 16f), Ui.dp(context, 3f))
         addView(slogan, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         pageBar.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(context, 24f))
-        pageBar.onPage = { controller.setHomePage(it) }
+        pageBar.onPage = { goToPage(it) }
         addView(pageBar)
         updateSlogan()
         // Build the first frame with real dimensions instead of waiting for a
         // posted pass. The clock and list then appear together in one refresh.
         rebuildWith(contentW, contentH)
+    }
+
+    private fun goToPage(page: Int) {
+        val target = page.coerceIn(0, (currentPages - 1).coerceAtLeast(0))
+        if (target == currentPage && target == controller.state.homePage) return
+        controller.setHomePageQuiet(target)
+        rebuild()
     }
 
     private fun updateSlogan() {
@@ -167,18 +174,21 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             currentPage = page
             val slice = visible.drop(page * pageSize).take(pageSize)
             val usedRows = if (slice.isEmpty()) 0 else ceil(slice.size.toDouble() / gm.columns).toInt()
-            if (usedRows == 0) {
+            // Multiple pages keep the maximum grid height so the clock and
+            // page bar do not move when a short last page is shown.
+            val stableRows = if (pages <= 1) usedRows else gm.rows
+            if (stableRows == 0) {
                 g.visibility = GONE
                 g.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
             } else {
                 g.visibility = VISIBLE
                 g.setMetrics(gm)
-                g.configure(gm.columns, usedRows)
+                g.configure(gm.columns, stableRows)
                 g.labelTypeface = controller.fonts.displayTypeface(config)
                 g.labelWeight = config.fontWeight
                 g.showDividers = config.gridLines
                 g.setApps(slice)
-                g.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, usedRows * gm.cellHeightPx)
+                g.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, stableRows * gm.cellHeightPx)
             }
             g.requestLayout()
             pageBar.setPages(pages, page)
@@ -203,7 +213,8 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
                 { controller.launch(it) },
                 { controller.showSheet(ink.paper.core.Sheet.AppActions(it)) }
             )
-            t.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, slice.size * tm.lineHeightPx)
+            val stableRows = if (pages <= 1) slice.size else rows
+            t.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, stableRows * tm.lineHeightPx)
             t.requestLayout()
             pageBar.setPages(pages, page)
         }

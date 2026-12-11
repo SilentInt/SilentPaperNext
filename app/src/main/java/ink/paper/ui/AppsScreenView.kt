@@ -21,6 +21,7 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
     private val manageBar = LinearLayout(context)
     private val manageContainer = LinearLayout(context)
     private val count = Ui.label(context, "", 10f, Ui.MUTED)
+    private var manageCount: TextView? = null
     private var currentPages = 1
     private var currentPage = 0
     private var lastRevision: Long = controller.homeRevision()
@@ -56,8 +57,13 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         grid.setPadding(Ui.dp(context, 16f), 0, Ui.dp(context, 16f), 0)
         grid.listener = object : PagedGridView.Listener {
             override fun onClick(entry: ink.paper.core.AppEntry) {
-                if (controller.state.manageMode) controller.toggleSelected(entry)
-                else controller.launch(entry)
+                if (controller.state.manageMode) {
+                    controller.toggleSelected(entry)
+                    grid.updateSelection(controller.state.selected)
+                    updateManageCount()
+                } else {
+                    controller.launch(entry)
+                }
             }
 
             override fun onLongClick(entry: ink.paper.core.AppEntry) {
@@ -65,17 +71,17 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
             }
 
             override fun onNextPage() {
-                if (currentPage < currentPages - 1) controller.setAppsPage(currentPage + 1)
+                if (currentPage < currentPages - 1) goToPage(currentPage + 1)
             }
 
             override fun onPrevPage() {
-                if (currentPage > 0) controller.setAppsPage(currentPage - 1)
+                if (currentPage > 0) goToPage(currentPage - 1)
             }
         }
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
         pageBar.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(context, 24f))
-        pageBar.onPage = { controller.setAppsPage(it) }
+        pageBar.onPage = { goToPage(it) }
         addView(pageBar)
 
         manageBar.orientation = HORIZONTAL
@@ -99,9 +105,17 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         rebuildWith(contentW, initialH)
     }
 
+    private fun goToPage(page: Int) {
+        val target = page.coerceIn(0, (currentPages - 1).coerceAtLeast(0))
+        if (target == currentPage && target == controller.state.appsPage) return
+        controller.setAppsPageQuiet(target)
+        rebuild()
+    }
+
     private fun buildManageBar() {
         manageBar.removeAllViews()
         val countLabel = Ui.label(context, "已选 ${controller.state.selected.size} 个", 10f, Ui.MUTED)
+        manageCount = countLabel
         manageBar.addView(countLabel, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         actionChip("隐藏") { controller.batchHide(true) }
         actionChip("显示") { controller.batchHide(false) }
@@ -120,6 +134,12 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         })
     }
 
+    private fun updateManageCount() {
+        val label = manageCount ?: return
+        val text = "已选 ${controller.state.selected.size} 个"
+        if (label.text.toString() != text) label.text = text
+    }
+
     private fun rebuild() {
         if (grid.width > 0 && grid.height > 0) rebuildWith(grid.width, grid.height)
     }
@@ -136,7 +156,13 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         grid.labelTypeface = controller.fonts.displayTypeface(config)
         grid.labelWeight = config.fontWeight
         grid.showDividers = config.gridLines
-        val apps = controller.allAppsSorted()
+        // Hidden apps leave the normal app list and the home screen. Manage
+        // mode deliberately shows everything so a hidden app can be restored.
+        val apps = if (controller.state.manageMode) {
+            controller.allAppsSorted()
+        } else {
+            controller.visibleApps()
+        }
         val pageSize = p.grid.pageSize
         val pages = pageCount(apps.size, pageSize)
         val page = controller.state.appsPage.coerceIn(0, pages - 1)
@@ -148,7 +174,7 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         while (cells.size < pageSize) cells.add(null)
         grid.setApps(cells, controller.state.manageMode, controller.state.selected, controller.appData.hidden())
         pageBar.setPages(pages, page)
-        if (!controller.state.manageMode) count.text = "${controller.allApps().size} 个"
+        if (!controller.state.manageMode) count.text = "${apps.size} 个"
         if (controller.state.manageMode) buildManageBar()
     }
 

@@ -79,7 +79,7 @@ class HelpScreenView(context: Context, private val controller: LauncherControlle
             scale))
         rows.add(SettingsRows.textLine(context, "应用页", scale, 16f))
         rows.add(SettingsRows.textLine(context,
-            "应用页显示全部应用，与主页共用密度、分割线和排序。右上角「管理」进入批量选择，底部可隐藏、显示或卸载。隐藏应用仍留在应用页，主页不显示。",
+            "应用页显示未隐藏的应用，与主页共用密度、分割线和排序。右上角「管理」进入批量选择，底部可隐藏、显示或卸载；管理页会临时显示全部应用（含已隐藏项），选中后点「显示」即可恢复。隐藏应用会同时从主页和正常应用列表消失。",
             scale))
         rows.add(SettingsRows.textLine(context, "主页样式", scale, 16f))
         rows.add(SettingsRows.textLine(context,
