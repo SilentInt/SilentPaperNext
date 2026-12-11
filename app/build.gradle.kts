@@ -43,7 +43,14 @@ android {
 
     packaging {
         resources {
-            excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE", "META-INF/LICENSE.txt")
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                // Kotlin builtins metadata is only needed by kotlin-reflect,
+                // which this app does not ship.
+                "kotlin/**"
+            )
         }
     }
 }
