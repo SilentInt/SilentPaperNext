@@ -241,6 +241,24 @@ class ClockHostView(context: Context) : LinearLayout(context) {
         styleView.visibility = View.VISIBLE
 
         val sizeSp = metrics.timeSizeSp
+        configureTextMetrics(sizeSp, typeface, hAlign, metrics.dateSizeSp)
+        configureSeparatorsAndBackgrounds(sizeSp, density, timePx)
+        configureDatesAndLayouts(style, metrics.dateSizeSp, typeface, hAlign, config.showDate)
+        configureCustomSizes(style, timePx, maxWidthPx)
+        styleHost.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = hAlign
+        }
+        renderTime()
+        requestLayout()
+        invalidate()
+    }
+
+    private fun configureTextMetrics(
+        sizeSp: Float,
+        typeface: Typeface,
+        hAlign: Int,
+        dateSizeSp: Float
+    ) {
         setTimeSize(signatureHour, signatureMinute, sizeSp, typeface, Ui.INK)
         setTimeSize(colonHour, colonMinute, sizeSp, typeface, Ui.INK)
         colonSep.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
@@ -258,8 +276,8 @@ class ClockHostView(context: Context) : LinearLayout(context) {
         outlineSep.typeface = typeface
         outlineSep.setTextColor(Ui.INK)
         setTimeSize(vsplitHour, vsplitMinute, sizeSp * 0.9f, typeface, Ui.INK)
-        vsplitDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.dateSizeSp)
-        vsplitBatt.setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.dateSizeSp)
+        vsplitDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, dateSizeSp)
+        vsplitBatt.setTextSize(TypedValue.COMPLEX_UNIT_SP, dateSizeSp)
         vsplitHour.gravity = hAlign
         vsplitMinute.gravity = hAlign
         vsplitDate.gravity = hAlign
@@ -285,14 +303,16 @@ class ClockHostView(context: Context) : LinearLayout(context) {
         vsplitDate.setTextColor(Ui.INK)
         vsplitBatt.setTextColor(Ui.INK)
         horizontalTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp * 0.68f)
-        horizontalDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.dateSizeSp)
+        horizontalDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, dateSizeSp)
         horizontalTime.typeface = typeface
         horizontalDate.typeface = typeface
         horizontalTime.setTextColor(Ui.INK)
         horizontalDate.setTextColor(Ui.MUTED)
         flip.setTypeface(typeface)
         round.setTypeface(typeface)
+    }
 
+    private fun configureSeparatorsAndBackgrounds(sizeSp: Float, density: Float, timePx: Float) {
         val sepHeight = (sizeSp * density * 0.82f).toInt().coerceAtLeast(Ui.dp(context, 12f))
         signatureSep.layoutParams = LayoutParams(Ui.dp(context, 2f), sepHeight).apply {
             leftMargin = Ui.dp(context, 12f)
@@ -302,7 +322,6 @@ class ClockHostView(context: Context) : LinearLayout(context) {
             leftMargin = Ui.dp(context, 12f)
             rightMargin = Ui.dp(context, 12f)
         }
-
         pill.background = GradientDrawable().apply {
             setColor(Ui.INK)
             cornerRadius = Ui.dp(context, 999f).toFloat()
@@ -316,16 +335,24 @@ class ClockHostView(context: Context) : LinearLayout(context) {
             cornerRadius = Ui.dp(context, 8f).toFloat()
         }
         outline.setPadding(Ui.dp(context, 16f), Ui.dp(context, 4f), Ui.dp(context, 16f), Ui.dp(context, 4f))
+    }
 
-        signatureDate.visibility = if (config.showDate) View.VISIBLE else View.GONE
-        signatureDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.dateSizeSp)
+    private fun configureDatesAndLayouts(
+        style: ClockStyle,
+        dateSizeSp: Float,
+        typeface: Typeface,
+        hAlign: Int,
+        showDate: Boolean
+    ) {
+        signatureDate.visibility = if (showDate) View.VISIBLE else View.GONE
+        signatureDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, dateSizeSp)
         signatureDate.typeface = typeface
-        horizontalDate.visibility = if (config.showDate) View.VISIBLE else View.GONE
-        vsplitDate.visibility = if (config.showDate) View.VISIBLE else View.GONE
-        val belowDate = config.showDate && style != ClockStyle.SIGNATURE &&
+        horizontalDate.visibility = if (showDate) View.VISIBLE else View.GONE
+        vsplitDate.visibility = if (showDate) View.VISIBLE else View.GONE
+        val belowDate = showDate && style != ClockStyle.SIGNATURE &&
             style != ClockStyle.HORIZONTAL && style != ClockStyle.VSPLIT
         dateBelow.visibility = if (belowDate) View.VISIBLE else View.GONE
-        dateBelow.setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.dateSizeSp)
+        dateBelow.setTextSize(TypedValue.COMPLEX_UNIT_SP, dateSizeSp)
         dateBelow.typeface = typeface
         dateBelow.setTextColor(Ui.MUTED)
         dateBelow.gravity = hAlign
@@ -358,7 +385,9 @@ class ClockHostView(context: Context) : LinearLayout(context) {
             lp.gravity = hAlign
             v.layoutParams = lp
         }
+    }
 
+    private fun configureCustomSizes(style: ClockStyle, timePx: Float, maxWidthPx: Int) {
         when (style) {
             ClockStyle.FLIP -> flip.sizePx = min(timePx, maxWidthPx / 4.7f)
             ClockStyle.ROUND -> round.sizePx = min(timePx * 0.50f, maxWidthPx / 4.2f)
@@ -367,12 +396,6 @@ class ClockHostView(context: Context) : LinearLayout(context) {
             ClockStyle.SEGMENT -> segment.digitHeight = min(timePx, maxWidthPx / 2.85f)
             else -> {}
         }
-        styleHost.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            gravity = hAlign
-        }
-        renderTime()
-        requestLayout()
-        invalidate()
     }
 
     private fun setTimeSize(a: TextView, b: TextView, sp: Float, tf: Typeface, color: Int) {

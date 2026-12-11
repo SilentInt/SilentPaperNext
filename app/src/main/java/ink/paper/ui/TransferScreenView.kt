@@ -61,12 +61,12 @@ class TransferScreenView(context: Context, private val controller: LauncherContr
         body.addView(pathText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         hint.setPadding(0, Ui.dp(context, 6f), 0, 0)
         body.addView(hint, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        if (controller.needsAllFilesAccess()) {
+        if (controller.transfer.needsAllFilesAccess()) {
             val grant = Ui.label(context, "授权写入 /sdcard/wifi_transfer", 10f * scale, Ui.INK, gravity = Gravity.CENTER)
             grant.background = Ui.capsule(context, selected = false)
             grant.setPadding(Ui.dp(context, 12f), 0, Ui.dp(context, 12f), 0)
             grant.minimumHeight = Ui.dp(context, 28f)
-            grant.setOnClickListener { controller.requestAllFilesAccess() }
+            grant.setOnClickListener { controller.transfer.requestAllFilesAccess() }
             body.addView(grant, LayoutParams(LayoutParams.WRAP_CONTENT, Ui.dp(context, 28f)).apply {
                 topMargin = Ui.dp(context, 8f)
             })
@@ -84,10 +84,10 @@ class TransferScreenView(context: Context, private val controller: LauncherContr
         body.addView(filePageBar)
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        controller.openTransfer()
+        controller.transfer.open()
         updateHeader()
         refreshFiles()
-        if (controller.transferUrl.isNotBlank()) generateQr()
+        if (controller.transfer.url.isNotBlank()) generateQr()
     }
 
     private fun buildHeader(): LinearLayout {
@@ -106,11 +106,11 @@ class TransferScreenView(context: Context, private val controller: LauncherContr
     }
 
     private fun updateHeader() {
-        val running = controller.transferServer != null
-        urlText.text = controller.transferUrl.ifBlank { "正在准备传输服务…" }
-        pathText.text = controller.transferDir()?.absolutePath ?: TransferStorage.resolve(context).absolutePath
+        val running = controller.transfer.server != null
+        urlText.text = controller.transfer.url.ifBlank { "正在准备传输服务…" }
+        pathText.text = controller.transfer.directory?.absolutePath ?: TransferStorage.resolve(context).absolutePath
         hint.text = if (running) {
-            if (controller.transferUrl.contains("127.0.0.1")) {
+            if (controller.transfer.url.contains("127.0.0.1")) {
                 "未连接 WiFi，请连接同一网络后返回此页。"
             } else {
                 "浏览器打开地址上传文件。离开此页即停止服务。"
@@ -122,13 +122,13 @@ class TransferScreenView(context: Context, private val controller: LauncherContr
 
     private fun generateQr() {
         Thread {
-            val bmp: Bitmap? = controller.transferQr(Ui.dp(context, 160f))
+            val bmp: Bitmap? = controller.transfer.qr(Ui.dp(context, 160f))
             post { if (bmp != null) qr.setImageBitmap(bmp) }
         }.start()
     }
 
     private fun refreshFiles() {
-        val dir = controller.transferDir() ?: TransferStorage.resolve(context)
+        val dir = controller.transfer.directory ?: TransferStorage.resolve(context)
         files = (dir.listFiles { f -> f.isFile } ?: emptyArray())
             .sortedByDescending { it.lastModified() }
         pages = ceil(files.size / PER_PAGE.toDouble()).toInt().coerceAtLeast(1)

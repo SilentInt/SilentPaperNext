@@ -5,12 +5,10 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import ink.paper.core.AppDataStore
 import ink.paper.core.AppEntry
@@ -27,20 +25,11 @@ import ink.paper.core.WallpaperSlots
 import ink.paper.data.AppRepository
 import ink.paper.data.FontRepository
 import ink.paper.data.IconRepository
-import ink.paper.data.WifiTransferServer
 import ink.paper.util.BatteryState
 import ink.paper.util.NetworkState
-import ink.paper.util.QrCodes
 import ink.paper.util.SystemStatus
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import java.util.concurrent.Executors
 
 class LauncherController(
@@ -63,12 +52,6 @@ class LauncherController(
     private var visibleKey: VisibleKey? = null
     private var visibleCache: List<AppEntry> = emptyList()
 
-    var transferServer: WifiTransferServer? = null
-        private set
-    var transferUrl: String = ""
-        private set
-    private var transferDirectory: File? = null
-    private var transferFallback = false
     private var pendingBluetooth = false
     private var pendingAdminLock = false
     private var wallpaperReturnScreen: Screen? = null
@@ -76,7 +59,11 @@ class LauncherController(
         private set
     private var pendingBackupWallpaper = true
     private var pendingBackupFont = true
+    private val backupArchive = BackupArchive(activity)
+    private val pickers = FilePickers(activity)
+    val transfer = TransferController(activity, pickers)
     private val uninstallQueue = ArrayDeque<String>()
+    private var batchUninstall = false
 
     fun config(): LauncherConfig = configRepo.current()
 
@@ -133,7 +120,7 @@ class LauncherController(
     fun bluetoothAvailable(): Boolean = SystemStatus.canUseBluetooth(activity)
 
     fun navigate(screen: Screen) {
-        if (state.screen is Screen.Transfer && screen !is Screen.Transfer) closeTransfer()
+        if (state.screen is Screen.Transfer && screen !is Screen.Transfer) transfer.close()
         state = state.copy(
             screen = screen,
             sheet = null,
@@ -164,7 +151,7 @@ class LauncherController(
             Screen.Setup -> Screen.Setup
             else -> Screen.Home
         }
-        if (current is Screen.Transfer) closeTransfer()
+        if (current is Screen.Transfer) transfer.close()
         state = state.copy(
             screen = next,
             sheet = null,
@@ -260,8 +247,17 @@ class LauncherController(
         }
         uninstallQueue.clear()
         uninstallQueue.addAll(state.selected)
+        batchUninstall = true
         state = state.copy(selected = emptySet())
         notifyNow()
+        startNextUninstall()
+    }
+
+    /** Uninstalls one app from its long-press action sheet. */
+    fun uninstall(entry: AppEntry) {
+        uninstallQueue.clear()
+        uninstallQueue.add(entry.packageName)
+        batchUninstall = false
         startNextUninstall()
     }
 
@@ -271,8 +267,11 @@ class LauncherController(
 
     private fun startNextUninstall() {
         if (uninstallQueue.isEmpty()) {
-            state = state.copy(manageMode = false)
-            flash("卸载流程结束")
+            if (batchUninstall) {
+                state = state.copy(manageMode = false)
+                flash("卸载流程结束")
+            }
+            batchUninstall = false
             reloadApps()
             return
         }
@@ -280,6 +279,7 @@ class LauncherController(
         runCatching {
             activity.startActivityForResult(appRepo.uninstallIntent(pkg), REQ_UNINSTALL)
         }.onFailure {
+            if (!batchUninstall && uninstallQueue.isEmpty()) flash("无法启动卸载")
             startNextUninstall()
         }
     }
@@ -355,23 +355,8 @@ class LauncherController(
     }
 
     /** Tries each intent until one resolves; returns whether a picker opened. */
-    private fun startPicker(requestCode: Int, vararg intents: Intent): Boolean =
-        intents.any { runCatching { activity.startActivityForResult(it, requestCode) }.isSuccess }
-
     fun pickWallpaper() {
-        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-        }
-        val open = if (Build.VERSION.SDK_INT >= 19) {
-            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-            }
-        } else null
-        val candidates = listOfNotNull(open, get, Intent.createChooser(get, null))
-        if (startPicker(REQ_WALLPAPER, *candidates.toTypedArray())) return
-        flash("没有可用的图片选择器")
+        if (!pickers.pickImage(REQ_WALLPAPER)) flash("没有可用的图片选择器")
     }
 
     fun onWallpaperPicked(uri: Uri?) {
@@ -383,21 +368,7 @@ class LauncherController(
     }
 
     fun pickFont() {
-        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        val open = if (Build.VERSION.SDK_INT >= 19) {
-            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                    "font/ttf", "font/otf", "application/octet-stream", "application/x-font-ttf"
-                ))
-            }
-        } else null
-        if (startPicker(REQ_FONT, *listOfNotNull(open, get).toTypedArray())) return
-        flash("没有可用的文件选择器")
+        if (!pickers.pickFont(REQ_FONT)) flash("没有可用的文件选择器")
     }
 
     fun onFontPicked(uri: Uri?) {
@@ -444,7 +415,7 @@ class LauncherController(
                 REQ_FONT_STORAGE
             )
         } else if (Build.VERSION.SDK_INT >= 30) {
-            requestAllFilesAccess()
+            transfer.requestAllFilesAccess()
         }
     }
 
@@ -465,14 +436,7 @@ class LauncherController(
     fun exportBackup(includeWallpaper: Boolean, includeFont: Boolean) {
         pendingBackupWallpaper = includeWallpaper
         pendingBackupFont = includeFont
-        if (Build.VERSION.SDK_INT >= 19) {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/x-ipbk"
-                putExtra(Intent.EXTRA_TITLE, "paper-backup.ipbk")
-            }
-            if (startPicker(REQ_EXPORT, intent)) return
-        }
+        if (pickers.createDocument(REQ_EXPORT, "application/x-ipbk", "paper-backup.ipbk")) return
         // API 17–18 has no document picker; write to shared storage instead.
         exportBackupToStorage()
     }
@@ -483,7 +447,7 @@ class LauncherController(
         io.execute {
             val ok = runCatching {
                 activity.contentResolver.openOutputStream(uri)?.use { raw ->
-                    writeBackupZip(raw, export)
+                    backupArchive.write(raw, export)
                 } != null
             }.getOrDefault(false)
             activity.runOnUiThread {
@@ -492,14 +456,7 @@ class LauncherController(
         }
     }
 
-    private class BackupExport(
-        val envelope: JSONObject,
-        val portrait: File?,
-        val landscape: File?,
-        val font: File?
-    )
-
-    private fun prepareBackupExport(): BackupExport {
+    private fun prepareBackupExport(): BackupArchive.Assets {
         val includeWallpaper = pendingBackupWallpaper
         val includeFont = pendingBackupFont
         val config = configRepo.current()
@@ -522,27 +479,15 @@ class LauncherController(
             put("config", configJson)
             put("apps", appData.exportJson())
         }
-        return BackupExport(envelope, portraitSource, landscapeSource, fontSource)
-    }
-
-    private fun writeBackupZip(output: java.io.OutputStream, export: BackupExport) {
-        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-            writeZipText(zip, "backup.json", export.envelope.toString(2))
-            export.portrait?.let { copyToZip(zip, "wallpaper.img", it) }
-            export.landscape?.let { copyToZip(zip, "wallpaper-landscape.img", it) }
-            export.font?.let { copyToZip(zip, "font.bin", it) }
-        }
+        return BackupArchive.Assets(envelope, portraitSource, landscapeSource, fontSource)
     }
 
     private fun exportBackupToStorage() {
         val export = prepareBackupExport()
         io.execute {
-            val dir = directExportDir()
+            val dir = backupArchive.exportDirectory()
             val dest = File(dir, "paper-backup-${System.currentTimeMillis()}.ipbk")
-            val ok = runCatching {
-                dest.outputStream().use { out -> writeBackupZip(out, export) }
-                dest.length() > 0
-            }.getOrDefault(false)
+            val ok = backupArchive.writeToFile(dest, export)
             if (!ok) dest.delete()
             activity.runOnUiThread {
                 flash(if (ok) "已导出到 ${dest.absolutePath}" else "导出失败")
@@ -550,40 +495,14 @@ class LauncherController(
         }
     }
 
-    private fun directExportDir(): File {
-        @Suppress("DEPRECATION")
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val candidates = ArrayList<File>()
-        candidates.add(downloads)
-        activity.getExternalFilesDir(null)?.let { candidates.add(it) }
-        candidates.add(activity.filesDir)
-        return candidates.firstOrNull { (it.exists() || it.mkdirs()) && it.canWrite() }
-            ?: activity.filesDir
-    }
-
     fun importBackup() {
-        val get = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        val open = if (Build.VERSION.SDK_INT >= 19) {
-            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                    "application/zip", "application/x-ipbk", "application/json",
-                    "application/octet-stream"
-                ))
-            }
-        } else null
-        if (startPicker(REQ_IMPORT, *listOfNotNull(open, get).toTypedArray())) return
-        flash("没有可用的文件选择器")
+        if (!pickers.openBackup(REQ_IMPORT)) flash("没有可用的文件选择器")
     }
 
     fun onBackupImport(uri: Uri?) {
         if (uri == null) return
         io.execute {
-            val parsed = runCatching { readBackup(uri) }.getOrNull()
+            val parsed = runCatching { backupArchive.read(uri) }.getOrNull()
             if (parsed == null) {
                 activity.runOnUiThread { flash("备份文件无效") }
                 return@execute
@@ -601,163 +520,7 @@ class LauncherController(
         return candidates.firstOrNull { it.isFile && it.canRead() && it.length() > 0 }
     }
 
-    private fun writeZipText(zip: ZipOutputStream, name: String, text: String) {
-        zip.putNextEntry(ZipEntry(name))
-        zip.write(text.toByteArray(Charsets.UTF_8))
-        zip.closeEntry()
-    }
-
-    private fun copyToZip(zip: ZipOutputStream, name: String, source: File) {
-        zip.putNextEntry(ZipEntry(name))
-        source.inputStream().use { input -> input.copyTo(zip, 64 * 1024) }
-        zip.closeEntry()
-    }
-
-    private data class BackupContents(
-        val config: JSONObject,
-        val apps: JSONObject?,
-        val wallpaper: File?,
-        val landscapeWallpaper: File?,
-        val font: File?
-    )
-
-    private fun readBackup(uri: Uri): BackupContents? {
-        val input = activity.contentResolver.openInputStream(uri) ?: return null
-        BufferedInputStream(input).use { buffered ->
-            buffered.mark(4)
-            val magic = ByteArray(4)
-            val count = buffered.read(magic)
-            buffered.reset()
-            val isZip = count == 4 && magic[0] == 0x50.toByte() && magic[1] == 0x4B.toByte()
-            return if (isZip) readZipBackup(buffered) else readJsonBackup(buffered)
-        }
-    }
-
-    private fun readJsonBackup(input: java.io.InputStream): BackupContents? {
-        val text = runCatching { input.readBytesLimited(8 * 1024 * 1024).toString(Charsets.UTF_8) }
-            .getOrNull() ?: return null
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        val config = root.optJSONObject("config")
-            ?: root.takeIf { it.has("homeLayout") || it.has("clockStyle") }
-            ?: return null
-        return BackupContents(config, root.optJSONObject("apps"), null, null, null)
-    }
-
-    private fun readZipBackup(input: java.io.InputStream): BackupContents? {
-        var config: JSONObject? = null
-        var apps: JSONObject? = null
-        var wallpaper: File? = null
-        var landscapeWallpaper: File? = null
-        var font: File? = null
-        val tmpWallpaper = File(activity.cacheDir, "backup-wallpaper.tmp")
-        val tmpLandscapeWallpaper = File(activity.cacheDir, "backup-wallpaper-landscape.tmp")
-        val tmpFont = File(activity.cacheDir, "backup-font.tmp")
-        tmpWallpaper.delete()
-        tmpLandscapeWallpaper.delete()
-        tmpFont.delete()
-        try {
-            ZipInputStream(input).use { zip ->
-                var entries = 0
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (++entries > 32) break
-                    val name = entry.name.substringAfterLast('/')
-                    when (name) {
-                        "backup.json", "config.json" -> {
-                            val text = zip.readBytesLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)
-                            val root = runCatching { JSONObject(text) }.getOrNull()
-                            if (root != null) {
-                                root.optJSONObject("config")?.let { config = it }
-                                    ?: run { if (root.has("homeLayout") || root.has("clockStyle")) config = root }
-                                root.optJSONObject("apps")?.let { apps = it }
-                            }
-                        }
-                        "apps.json" -> {
-                            val text = zip.readBytesLimited(4 * 1024 * 1024).toString(Charsets.UTF_8)
-                            runCatching { JSONObject(text) }.getOrNull()?.let { apps = it }
-                        }
-                        "wallpaper.img" -> {
-                            if (copyZipEntry(zip, tmpWallpaper, 48 * 1024 * 1024)) wallpaper = tmpWallpaper
-                        }
-                        "wallpaper-landscape.img" -> {
-                            if (copyZipEntry(zip, tmpLandscapeWallpaper, 48 * 1024 * 1024)) {
-                                landscapeWallpaper = tmpLandscapeWallpaper
-                            }
-                        }
-                        "font.bin", "font.ttf", "font.otf" -> {
-                            if (font == null && copyZipEntry(zip, tmpFont, 48 * 1024 * 1024)) font = tmpFont
-                        }
-                    }
-                    zip.closeEntry()
-                }
-            }
-        } catch (_: Throwable) {
-            tmpWallpaper.delete()
-            tmpLandscapeWallpaper.delete()
-            tmpFont.delete()
-            return null
-        }
-        if (config == null) {
-            tmpWallpaper.delete()
-            tmpLandscapeWallpaper.delete()
-            tmpFont.delete()
-            return null
-        }
-        // Validate assets now, so the UI thread only moves valid files.
-        fun validateImage(file: File?): File? {
-            if (file == null) return null
-            val valid = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, opts)
-                opts.outWidth > 0 && opts.outHeight > 0
-            }.getOrDefault(false)
-            if (!valid) file.delete()
-            return if (valid) file else null
-        }
-        wallpaper = validateImage(wallpaper)
-        landscapeWallpaper = validateImage(landscapeWallpaper)
-        if (font != null) {
-            val valid = runCatching { Typeface.createFromFile(font) != null }.getOrDefault(false)
-            if (!valid) {
-                font.delete()
-                font = null
-            }
-        }
-        return BackupContents(config, apps, wallpaper, landscapeWallpaper, font)
-    }
-
-    private fun java.io.InputStream.readBytesLimited(limit: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = read(buffer)
-            if (n <= 0) break
-            total += n
-            if (total > limit) throw java.io.IOException("entry too large")
-            out.write(buffer, 0, n)
-        }
-        return out.toByteArray()
-    }
-
-    private fun copyZipEntry(zip: ZipInputStream, dest: File, limit: Int): Boolean {
-        return runCatching {
-            dest.outputStream().use { out ->
-                val buffer = ByteArray(64 * 1024)
-                var total = 0
-                while (true) {
-                    val n = zip.read(buffer)
-                    if (n <= 0) break
-                    total += n
-                    if (total > limit) throw java.io.IOException("entry too large")
-                    out.write(buffer, 0, n)
-                }
-            }
-            dest.length() > 0
-        }.getOrDefault(false).also { if (!it) dest.delete() }
-    }
-
-    private fun applyBackup(contents: BackupContents) {
+    private fun applyBackup(contents: BackupArchive.Contents) {
         configRepo.importJson(contents.config)
         val imported = configRepo.current()
         var fallback = false
@@ -890,7 +653,7 @@ class LauncherController(
                 pendingBluetooth = false
                 activity.tick()
             }
-            REQ_TRANSFER_STORAGE -> onTransferStorageResult(granted)
+            REQ_TRANSFER_STORAGE -> transfer.onStorageResult(granted)
             REQ_FONT_STORAGE -> activity.render()
         }
     }
@@ -947,85 +710,6 @@ class LauncherController(
         }
     }
 
-    fun openTransfer() {
-        if (transferServer != null) return
-        if (!transferFallback && Build.VERSION.SDK_INT in 23..28 &&
-            activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            activity.requestPermissions(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQ_TRANSFER_STORAGE
-            )
-            return
-        }
-        val dir = ink.paper.data.TransferStorage.resolve(activity)
-        transferDirectory = dir
-        var started = false
-        var port = 0
-        for (candidate in 20000..30000 step 7) {
-            val server = WifiTransferServer(candidate, dir)
-            if (server.start()) {
-                transferServer = server
-                port = candidate
-                started = true
-                break
-            }
-        }
-        if (!started) {
-            transferUrl = ""
-            flash("无法启动 WiFi 传输服务")
-            return
-        }
-        val ip = wifiIp() ?: "127.0.0.1"
-        transferUrl = "http://$ip:$port"
-    }
-
-    fun onTransferStorageResult(granted: Boolean) {
-        if (!granted) {
-            transferFallback = true
-            flash("未授予存储权限，文件将保存到应用目录")
-        }
-        openTransfer()
-        activity.render()
-    }
-
-    fun transferDir(): File? = transferDirectory
-
-    fun needsAllFilesAccess(): Boolean =
-        Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()
-
-    fun requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT < 30) return
-        val app = Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            android.net.Uri.parse("package:" + activity.packageName)
-        )
-        val all = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-        startPicker(REQ_ALL_FILES, app, all)
-    }
-
-    fun onAllFilesResult() {
-        if (Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()) {
-            closeTransfer()
-            transferFallback = false
-            openTransfer()
-        }
-        activity.render()
-    }
-
-    fun closeTransfer() {
-        transferServer?.stop()
-        transferServer = null
-        transferUrl = ""
-        transferDirectory = null
-    }
-
-    fun transferQr(sizePx: Int): android.graphics.Bitmap? {
-        if (!QrCodes.isSupported() || transferUrl.isBlank()) return null
-        return runCatching { QrCodes.generate(transferUrl, sizePx) }.getOrNull()
-    }
-
     fun flash(message: String) {
         activity.showFlash(message)
     }
@@ -1041,7 +725,7 @@ class LauncherController(
 
     fun destroy() {
         destroyed = true
-        closeTransfer()
+        transfer.close()
         io.shutdownNow()
     }
 
@@ -1055,18 +739,6 @@ class LauncherController(
         if (destroyed) return
         activity.renderOverlayOnly()
     }
-
-    private fun wifiIp(): String? = runCatching {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-        while (interfaces.hasMoreElements()) {
-            val addresses = interfaces.nextElement().inetAddresses
-            while (addresses.hasMoreElements()) {
-                val a = addresses.nextElement()
-                if (a is Inet4Address && !a.isLoopbackAddress && a.isSiteLocalAddress) return a.hostAddress
-            }
-        }
-        null
-    }.getOrNull()
 
     companion object {
         const val REQ_UNINSTALL = 1001
