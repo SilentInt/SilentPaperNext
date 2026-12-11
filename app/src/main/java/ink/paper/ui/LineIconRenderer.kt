@@ -13,7 +13,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**

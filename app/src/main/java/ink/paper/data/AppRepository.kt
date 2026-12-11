@@ -2,8 +2,6 @@ package ink.paper.data
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
 import ink.paper.core.AppDataStore
 import ink.paper.core.AppEntry
 import ink.paper.core.AppSort
@@ -15,10 +13,7 @@ class AppRepository(
 ) {
     @Volatile private var cached: List<AppEntry>? = null
 
-    fun load(includeHidden: Boolean): List<AppEntry> {
-        val all = cached ?: loadAll().also { cached = it }
-        return if (includeHidden) all else all.filter { !it.hidden }
-    }
+    fun load(): List<AppEntry> = cached ?: loadAll().also { cached = it }
 
     fun sorted(entries: List<AppEntry>, sort: AppSort, limit: Int = Int.MAX_VALUE): List<AppEntry> {
         val sorted = when (sort) {
@@ -80,9 +75,6 @@ class AppRepository(
         data.flush()
         return entries.sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
-
-    fun installIntent(pkg: String): Intent? =
-        context.packageManager.getLaunchIntentForPackage(pkg)
 
     fun appInfoIntent(pkg: String): Intent =
         Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

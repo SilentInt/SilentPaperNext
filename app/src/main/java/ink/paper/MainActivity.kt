@@ -21,7 +21,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -153,7 +152,7 @@ class MainActivity : Activity() {
 
         buildUi()
         applyWindow()
-        configRepo.addListener { _, _ -> render() }
+        configRepo.addListener { render() }
         controller.start()
         registerReceivers()
         if (savedInstanceState == null) handleBackupIntent(intent)
@@ -357,12 +356,7 @@ class MainActivity : Activity() {
 
     private fun buildAppSheet(panel: LinearLayout, sheet: Sheet.AppActions) {
         val entry = sheet.app
-        val uiScale = controller.fonts.textScale(controller.config())
-        panel.addView(Ui.label(this, entry.label, 17f * uiScale, Ui.INK,
-            Typeface.create("serif", Typeface.BOLD)).apply {
-            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
-                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 10f))
-        })
+        sheetTitle(panel, entry.label)
         panel.addView(divider())
         sheetRow(panel, "打开") {
             closeSheet()
@@ -385,12 +379,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildConfirmSheet(panel: LinearLayout) {
-        val uiScale = controller.fonts.textScale(controller.config())
-        panel.addView(Ui.label(this, "恢复默认设置？", 17f * uiScale, Ui.INK,
-            Typeface.create("serif", Typeface.BOLD)).apply {
-            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
-                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 6f))
-        })
+        sheetTitle(panel, "恢复默认设置？", bottomDp = 6f)
         panel.addView(Ui.label(this, "主页、时钟、外观和图标设置都会恢复默认。应用数据保持不变。",
             12f, Ui.MUTED).apply {
             setPadding(Ui.dp(this@MainActivity, 20f), 0, Ui.dp(this@MainActivity, 20f),
@@ -405,12 +394,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildAdminSheet(panel: LinearLayout) {
-        val uiScale = controller.fonts.textScale(controller.config())
-        panel.addView(Ui.label(this, "启用设备管理器锁屏", 17f * uiScale, Ui.INK,
-            Typeface.create("serif", Typeface.BOLD)).apply {
-            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
-                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 6f))
-        })
+        sheetTitle(panel, "启用设备管理器锁屏", bottomDp = 6f)
         panel.addView(Ui.label(this,
             "锁屏需要系统设备管理器权限。点击“去激活”后，在系统页面勾选“纸面锁屏”，返回后即可使用右下角锁图标立即锁屏。",
             12f, Ui.MUTED).apply {
@@ -427,12 +411,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildBackupSheet(panel: LinearLayout, sheet: Sheet.BackupOptions) {
-        val uiScale = controller.fonts.textScale(controller.config())
-        panel.addView(Ui.label(this, "备份设置", 17f * uiScale, Ui.INK,
-            Typeface.create("serif", Typeface.BOLD)).apply {
-            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
-                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 6f))
-        })
+        sheetTitle(panel, "备份设置", bottomDp = 6f)
         panel.addView(Ui.label(this,
             "导出为 .ipbk 备份包。可一并打包壁纸图片和字体；恢复时若文件缺失会自动回退默认。",
             12f, Ui.MUTED).apply {
@@ -475,12 +454,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildTextSheet(panel: LinearLayout, sheet: Sheet.TextInput) {
-        val uiScale = controller.fonts.textScale(controller.config())
-        panel.addView(Ui.label(this, sheet.title, 17f * uiScale, Ui.INK,
-            Typeface.create("serif", Typeface.BOLD)).apply {
-            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
-                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 10f))
-        })
+        sheetTitle(panel, sheet.title)
         val input = EditText(this).apply {
             setText(sheet.initial)
             setSelection(text.length)
@@ -507,6 +481,15 @@ class MainActivity : Activity() {
             closeSheet()
             sheet.onSave(value)
         }
+    }
+
+    private fun sheetTitle(panel: LinearLayout, text: String, bottomDp: Float = 10f) {
+        val uiScale = controller.fonts.textScale(controller.config())
+        panel.addView(Ui.label(this, text, 17f * uiScale, Ui.INK,
+            Typeface.create("serif", Typeface.BOLD)).apply {
+            setPadding(Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, 12f),
+                Ui.dp(this@MainActivity, 20f), Ui.dp(this@MainActivity, bottomDp))
+        })
     }
 
     private fun sheetRow(panel: LinearLayout, text: String, click: () -> Unit) {

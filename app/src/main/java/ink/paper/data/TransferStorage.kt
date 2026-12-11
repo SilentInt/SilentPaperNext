@@ -1,7 +1,6 @@
 package ink.paper.data
 
 import android.content.Context
-import android.os.Build
 import android.os.Environment
 import java.io.File
 
@@ -31,16 +30,5 @@ object TransferStorage {
     fun ensureWritable(dir: File): Boolean {
         if (!dir.exists() && !dir.mkdirs()) return false
         return dir.isDirectory && dir.canWrite()
-    }
-
-    fun needsLegacyWritePermission(): Boolean =
-        Build.VERSION.SDK_INT in 23..28
-
-    fun needsAllFilesPermission(): Boolean =
-        Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()
-
-    fun canWritePublic(): Boolean {
-        val dir = publicDir()
-        return ensureWritable(dir)
     }
 }

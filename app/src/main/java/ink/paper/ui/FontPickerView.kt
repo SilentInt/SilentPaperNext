@@ -7,10 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import ink.paper.LauncherController
-import ink.paper.core.Screen
-import ink.paper.core.SettingsCategory
 import ink.paper.util.Ui
-import java.io.File
 
 /**
  * Font picker with the old behaviour restored: scan /sdcard/Fonts,

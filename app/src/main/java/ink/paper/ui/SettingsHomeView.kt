@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.TextView
 import ink.paper.LauncherController
 import ink.paper.core.ClockSize
 import ink.paper.core.Density

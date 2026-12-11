@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Paper" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Paper.Base" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:colorBackground">@color/paper</item>
         <item name="android:windowActionModeOverlay">true</item>
@@ -10,4 +10,6 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
+
+    <style name="Theme.Paper" parent="Theme.Paper.Base" />
 </resources>

@@ -14,7 +14,6 @@ import android.os.Environment
 import android.provider.Settings
 import ink.paper.core.AppDataStore
 import ink.paper.core.AppEntry
-import ink.paper.core.ClockStyle
 import ink.paper.core.ConfigRepository
 import ink.paper.core.LauncherConfig
 import ink.paper.core.LauncherState
@@ -54,8 +53,6 @@ class LauncherController(
     var state = LauncherState()
         private set
 
-    var onChanged: (() -> Unit)? = null
-
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "app-load") }
     @Volatile private var loadedApps: List<AppEntry> = emptyList()
     private var destroyed = false
@@ -63,8 +60,6 @@ class LauncherController(
     var transferServer: WifiTransferServer? = null
         private set
     var transferUrl: String = ""
-        private set
-    var transferPath: String = ""
         private set
     private var transferDirectory: File? = null
     private var transferFallback = false
@@ -89,7 +84,7 @@ class LauncherController(
         }
         // Load once synchronously so the very first frame contains both the
         // clock and the real app list, not an empty list that fills in later.
-        loadedApps = runCatching { appRepo.load(includeHidden = true) }.getOrDefault(emptyList())
+        loadedApps = runCatching { appRepo.load() }.getOrDefault(emptyList())
         icons.preloadSystemIcons(loadedApps)
         notifyNow()
         reloadApps()
@@ -97,7 +92,7 @@ class LauncherController(
 
     fun reloadApps() {
         io.execute {
-            val list = runCatching { appRepo.load(includeHidden = true) }.getOrDefault(emptyList())
+            val list = runCatching { appRepo.load() }.getOrDefault(emptyList())
             if (destroyed) return@execute
             icons.preloadSystemIcons(list)
             if (list == loadedApps) return@execute
@@ -105,8 +100,6 @@ class LauncherController(
             activity.runOnUiThread { notifyNow() }
         }
     }
-
-    fun allApps(): List<AppEntry> = loadedApps
 
     fun visibleApps(): List<AppEntry> = appRepo.sorted(
         // loadedApps is an async snapshot; its entry.hidden can lag behind
@@ -166,18 +159,8 @@ class LauncherController(
         notifyNow()
     }
 
-    fun setHomePage(page: Int) {
-        setHomePageQuiet(page)
-        notifyNow()
-    }
-
     fun setHomePageQuiet(page: Int) {
         if (state.homePage != page) state = state.copy(homePage = page)
-    }
-
-    fun setAppsPage(page: Int) {
-        setAppsPageQuiet(page)
-        notifyNow()
     }
 
     fun setAppsPageQuiet(page: Int) {
@@ -320,14 +303,17 @@ class LauncherController(
             flash("无法读取所选图片")
             return
         }
+        installWallpaper { file.inputStream() }
+    }
+
+    private fun installWallpaper(open: () -> java.io.InputStream?) {
         val landscape = wallpaperEditingLandscape
         io.execute {
             val dest = wallpaperDestination(landscape)
             val copied = runCatching {
-                file.inputStream().use { input ->
+                open()?.use { input ->
                     dest.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
-                }
-                dest.length() > 0
+                } != null && dest.length() > 0
             }.getOrDefault(false)
             val valid = copied && runCatching {
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -352,24 +338,23 @@ class LauncherController(
         }
     }
 
+    /** Tries each intent until one resolves; returns whether a picker opened. */
+    private fun startPicker(requestCode: Int, vararg intents: Intent): Boolean =
+        intents.any { runCatching { activity.startActivityForResult(it, requestCode) }.isSuccess }
+
     fun pickWallpaper() {
-        // ACTION_OPEN_DOCUMENT is API 19+; GET_CONTENT still exists on 4.2.
-        if (Build.VERSION.SDK_INT >= 19) {
-            val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-            }
-            if (runCatching { activity.startActivityForResult(open, REQ_WALLPAPER) }.isSuccess) return
-        }
         val get = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
         }
-        if (runCatching { activity.startActivityForResult(get, REQ_WALLPAPER) }.isSuccess) return
-        if (runCatching {
-                activity.startActivityForResult(Intent.createChooser(get, null), REQ_WALLPAPER)
-            }.isSuccess
-        ) return
+        val open = if (Build.VERSION.SDK_INT >= 19) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+        } else null
+        val candidates = listOfNotNull(open, get, Intent.createChooser(get, null))
+        if (startPicker(REQ_WALLPAPER, *candidates.toTypedArray())) return
         flash("没有可用的图片选择器")
     }
 
@@ -378,35 +363,7 @@ class LauncherController(
             flash("没有选择图片")
             return
         }
-        val landscape = wallpaperEditingLandscape
-        io.execute {
-            val dest = wallpaperDestination(landscape)
-            val ok = runCatching {
-                activity.contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
-                } != null && dest.length() > 0
-            }.getOrDefault(false)
-            val valid = ok && runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(dest.absolutePath, opts)
-                opts.outWidth > 0 && opts.outHeight > 0
-            }.getOrDefault(false)
-            if (!valid) {
-                dest.delete()
-                activity.runOnUiThread { flash("无法读取所选图片") }
-                return@execute
-            }
-            activity.runOnUiThread {
-                configRepo.update {
-                    WallpaperSlots.withImage(it, landscape, dest.absolutePath)
-                }
-                state = state.copy(
-                    screen = wallpaperReturnScreen ?: Screen.Settings(SettingsCategory.APPEARANCE)
-                )
-                notifyNow()
-                flash("已应用壁纸")
-            }
-        }
+        installWallpaper { activity.contentResolver.openInputStream(uri) }
     }
 
     fun pickFont() {
@@ -414,7 +371,7 @@ class LauncherController(
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        val primary = if (Build.VERSION.SDK_INT >= 19) {
+        val open = if (Build.VERSION.SDK_INT >= 19) {
             Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -423,10 +380,8 @@ class LauncherController(
                 ))
             }
         } else null
-        val started = (primary != null &&
-            runCatching { activity.startActivityForResult(primary, REQ_FONT) }.isSuccess) ||
-            runCatching { activity.startActivityForResult(get, REQ_FONT) }.isSuccess
-        if (!started) flash("没有可用的文件选择器")
+        if (startPicker(REQ_FONT, *listOfNotNull(open, get).toTypedArray())) return
+        flash("没有可用的文件选择器")
     }
 
     fun onFontPicked(uri: Uri?) {
@@ -477,7 +432,6 @@ class LauncherController(
         }
     }
 
-    fun fontScanReady(): Boolean = fonts.canScan()
     fun canScanStorage(): Boolean = fonts.canScan()
     fun requestStorageScanPermission() = requestFontScanPermission()
 
@@ -502,7 +456,7 @@ class LauncherController(
                 type = "application/x-ipbk"
                 putExtra(Intent.EXTRA_TITLE, "paper-backup.ipbk")
             }
-            if (runCatching { activity.startActivityForResult(intent, REQ_EXPORT) }.isSuccess) return
+            if (startPicker(REQ_EXPORT, intent)) return
         }
         // API 17–18 has no document picker; write to shared storage instead.
         exportBackupToStorage()
@@ -597,7 +551,7 @@ class LauncherController(
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        val primary = if (Build.VERSION.SDK_INT >= 19) {
+        val open = if (Build.VERSION.SDK_INT >= 19) {
             Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -607,10 +561,8 @@ class LauncherController(
                 ))
             }
         } else null
-        val started = (primary != null &&
-            runCatching { activity.startActivityForResult(primary, REQ_IMPORT) }.isSuccess) ||
-            runCatching { activity.startActivityForResult(get, REQ_IMPORT) }.isSuccess
-        if (!started) flash("没有可用的文件选择器")
+        if (startPicker(REQ_IMPORT, *listOfNotNull(open, get).toTypedArray())) return
+        flash("没有可用的文件选择器")
     }
 
     /** Called by an ACTION_VIEW intent (file manager opens a .ipbk). */
@@ -999,7 +951,6 @@ class LauncherController(
         }
         val dir = ink.paper.data.TransferStorage.resolve(activity)
         transferDirectory = dir
-        transferPath = dir.absolutePath
         var started = false
         var port = 0
         for (candidate in 20000..30000 step 7) {
@@ -1036,22 +987,12 @@ class LauncherController(
 
     fun requestAllFilesAccess() {
         if (Build.VERSION.SDK_INT < 30) return
-        runCatching {
-            activity.startActivityForResult(
-                Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    android.net.Uri.parse("package:" + activity.packageName)
-                ),
-                REQ_ALL_FILES
-            )
-        }.onFailure {
-            runCatching {
-                activity.startActivityForResult(
-                    Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-                    REQ_ALL_FILES
-                )
-            }
-        }
+        val app = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            android.net.Uri.parse("package:" + activity.packageName)
+        )
+        val all = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+        startPicker(REQ_ALL_FILES, app, all)
     }
 
     fun onAllFilesResult() {
@@ -1079,8 +1020,6 @@ class LauncherController(
         activity.showFlash(message)
     }
 
-    fun onPackageChanged(pkg: String) = onPackagesChanged(listOf(pkg))
-
     fun onPackagesChanged(packages: Collection<String>) {
         if (packages.isEmpty()) return
         for (pkg in packages) {
@@ -1099,14 +1038,12 @@ class LauncherController(
     private fun notifyNow() {
         if (destroyed) return
         activity.render()
-        onChanged?.invoke()
     }
 
     /** Sheet-only changes: repaint the overlay without rebuilding the page. */
     private fun notifyOverlay() {
         if (destroyed) return
         activity.renderOverlayOnly()
-        onChanged?.invoke()
     }
 
     private fun wifiIp(): String? = runCatching {

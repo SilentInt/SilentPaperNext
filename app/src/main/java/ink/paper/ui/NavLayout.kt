@@ -26,4 +26,9 @@ object NavLayout {
         return (dm.heightPixels - if (isLandscape(context)) 0 else bottomHeightPx(context))
             .coerceAtLeast(1)
     }
+
+    fun statusBarHeightPx(context: Context): Int {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) context.resources.getDimensionPixelSize(id) else Ui.dp(context, 24f)
+    }
 }

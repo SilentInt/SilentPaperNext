@@ -441,8 +441,4 @@ class ClockHostView(context: Context) : LinearLayout(context) {
         updateBatteryText()
         status.update(battery, network, btAvailable)
     }
-
-    fun setStatusVisible(visible: Boolean) {
-        status.visibility = if (visible) View.VISIBLE else View.GONE
-    }
 }

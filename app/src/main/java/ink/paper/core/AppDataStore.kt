@@ -82,23 +82,23 @@ class AppDataStore(context: Context) {
         synchronized(lock) {
             if (!dirty) return
             dirty = false
-            snapshot = JSONObject().apply {
-                put("locale", localeTag)
-                put("hidden", JSONArray(hidden.toList()))
-                put("pinned", JSONArray(pinned.toList()))
-                put("usage", JSONObject(usage as Map<*, *>))
-                put("labels", JSONObject(labels as Map<*, *>))
-            }
+            snapshot = toJson(includeLabels = true)
         }
         // Disk I/O stays off the UI thread; the newest snapshot wins.
         writer.write(snapshot)
     }
 
-    fun exportJson(): JSONObject = synchronized(lock) {
+    fun exportJson(): JSONObject = toJson(includeLabels = false)
+
+    private fun toJson(includeLabels: Boolean): JSONObject = synchronized(lock) {
         JSONObject().apply {
             put("hidden", JSONArray(hidden.toList()))
             put("pinned", JSONArray(pinned.toList()))
             put("usage", JSONObject(usage as Map<*, *>))
+            if (includeLabels) {
+                put("locale", localeTag)
+                put("labels", JSONObject(labels as Map<*, *>))
+            }
         }
     }
 

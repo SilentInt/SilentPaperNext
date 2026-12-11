@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import ink.paper.LauncherController
 import ink.paper.core.Align
-import ink.paper.core.ClockMetrics
 import ink.paper.core.ClockPosition
 import ink.paper.core.ClockSize
 import ink.paper.core.ClockStyle

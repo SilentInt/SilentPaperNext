@@ -17,7 +17,6 @@ class FontRepository(private val context: Context) {
         val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
     }
 
-    private var cachedPath = ""
     private var cachedKey = ""
     private var cached: Typeface? = null
     private val previewCache = HashMap<String, Typeface>()
@@ -57,34 +56,8 @@ class FontRepository(private val context: Context) {
     fun importFile(source: File, displayName: String): Pair<String, String>? {
         if (!source.isFile || !source.canRead()) return null
         val ext = source.extension.lowercase().takeIf { it in FONT_EXTENSIONS } ?: "ttf"
-        val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-        val dest = File(dir, "display.$ext")
-        val tmp = File(dir, "display.$ext.tmp")
-        val copied = runCatching {
-            source.inputStream().use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
-            }
-            tmp.length() > 0
-        }.getOrDefault(false)
-        if (!copied) {
-            tmp.delete()
-            return null
-        }
-        val valid = runCatching { Typeface.createFromFile(tmp) }.getOrNull() != null
-        if (!valid) {
-            tmp.delete()
-            return null
-        }
-        if (!tmp.renameTo(dest)) {
-            dest.delete()
-            if (!tmp.renameTo(dest)) {
-                tmp.delete()
-                return null
-            }
-        }
-        cached = null
-        cachedKey = ""
-        return dest.absolutePath to displayName.substringBeforeLast('.')
+        val path = installFont({ source.inputStream() }, ext) ?: return null
+        return path to displayName.substringBeforeLast('.')
     }
 
     fun displayTypeface(config: LauncherConfig): Typeface {
@@ -98,7 +71,6 @@ class FontRepository(private val context: Context) {
             ?: Typeface.create("serif", Typeface.NORMAL)
         cached = tf
         cachedKey = key
-        cachedPath = path
         return tf
     }
 
@@ -121,24 +93,28 @@ class FontRepository(private val context: Context) {
 
     /** Copy a SAF font into private storage and return (path, displayName). */
     fun import(uri: Uri): Pair<String, String>? {
-        val resolver = context.contentResolver
         val name = queryName(uri) ?: "自定义字体"
         val ext = name.substringAfterLast('.', "ttf").lowercase()
             .takeIf { it == "ttf" || it == "otf" || it == "ttc" } ?: "ttf"
+        val path = installFont({ context.contentResolver.openInputStream(uri) }, ext) ?: return null
+        return path to name.substringBeforeLast('.')
+    }
+
+    /** Copies, validates and installs a font, returning its private path. */
+    private fun installFont(open: () -> java.io.InputStream?, ext: String): String? {
         val dir = File(context.filesDir, "fonts").apply { mkdirs() }
         val dest = File(dir, "display.$ext")
         val tmp = File(dir, "display.$ext.tmp")
         val copied = runCatching {
-            resolver.openInputStream(uri)?.use { input ->
+            open()?.use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
-            } != null && tmp.length() > 0L
+            } != null && tmp.length() > 0
         }.getOrDefault(false)
         if (!copied) {
             tmp.delete()
             return null
         }
-        val valid = runCatching { Typeface.createFromFile(tmp) }.getOrNull() != null
-        if (!valid) {
+        if (runCatching { Typeface.createFromFile(tmp) }.getOrNull() == null) {
             tmp.delete()
             return null
         }
@@ -151,7 +127,7 @@ class FontRepository(private val context: Context) {
         }
         cached = null
         cachedKey = ""
-        return dest.absolutePath to name.substringBeforeLast('.')
+        return dest.absolutePath
     }
 
     private fun queryName(uri: Uri): String? = runCatching {

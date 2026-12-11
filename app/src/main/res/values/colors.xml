@@ -2,8 +2,4 @@
 <resources>
     <color name="paper">#FFFFFF</color>
     <color name="ink">#111111</color>
-    <color name="muted">#5A5A55</color>
-    <color name="hairline">#D7D6D1</color>
-    <color name="hairline_strong">#8C897F</color>
-    <color name="transparent">#00000000</color>
 </resources>

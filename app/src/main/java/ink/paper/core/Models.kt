@@ -21,10 +21,6 @@ enum class SettingsCategory {
     HOME, CLOCK, APPEARANCE, APPS, SYSTEM
 }
 
-enum class ConfigScope {
-    HOME, CLOCK, APPEARANCE, APPS, SYSTEM
-}
-
 data class LauncherConfig(
     val schema: Int = 3,
     val homeLayout: HomeLayout = HomeLayout.ICON,
@@ -57,36 +53,9 @@ data class LauncherConfig(
 
     val iconStyle: IconStyle = IconStyle.LINE,
     val iconPack: String = "",
-    val drawerShowsHidden: Boolean = false,
 
     val firstRunDone: Boolean = false
-) {
-    fun scopesOf(other: LauncherConfig): Set<ConfigScope> {
-        if (this == other) return emptySet()
-        val out = LinkedHashSet<ConfigScope>()
-        if (homeLayout != other.homeLayout || density != other.density || gridLines != other.gridLines ||
-            slogan != other.slogan || sloganOn != other.sloganOn || sort != other.sort ||
-            textHomeSize != other.textHomeSize || textAlign != other.textAlign ||
-            textPositionPercent != other.textPositionPercent
-        ) out.add(ConfigScope.HOME)
-        if (clockStyle != other.clockStyle || clockSize != other.clockSize ||
-            clockPosition != other.clockPosition || clockAlign != other.clockAlign ||
-            clockPositionPercent != other.clockPositionPercent || showDate != other.showDate
-        ) out.add(ConfigScope.CLOCK)
-        if (wallpaper != other.wallpaper || dim != other.dim || wallpaperPath != other.wallpaperPath ||
-            landscapeWallpaper != other.landscapeWallpaper ||
-            landscapeWallpaperPath != other.landscapeWallpaperPath ||
-            fontPath != other.fontPath || fontName != other.fontName || textScale != other.textScale ||
-            fontWeight != other.fontWeight || hideBars != other.hideBars
-        ) out.add(ConfigScope.APPEARANCE)
-        if (iconStyle != other.iconStyle || iconPack != other.iconPack ||
-            drawerShowsHidden != other.drawerShowsHidden
-        ) out.add(ConfigScope.APPS)
-        if (firstRunDone != other.firstRunDone) out.add(ConfigScope.SYSTEM)
-        if (out.isEmpty()) out.add(ConfigScope.HOME)
-        return out
-    }
-}
+)
 
 data class AppEntry(
     val packageName: String,

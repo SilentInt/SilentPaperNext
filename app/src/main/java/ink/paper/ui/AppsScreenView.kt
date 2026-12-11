@@ -23,8 +23,7 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
     private val manageContainer = LinearLayout(context)
     private val count = Ui.label(context, "", 10f, Ui.MUTED)
     private var manageCount: TextView? = null
-    private var currentPages = 1
-    private var currentPage = 0
+    private val pager = PageState()
     private var lastRevision: Long = controller.homeRevision()
     private var lastBuildW = 0
     private var lastBuildH = 0
@@ -72,11 +71,11 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
             }
 
             override fun onNextPage() {
-                if (currentPage < currentPages - 1) goToPage(currentPage + 1)
+                if (pager.current < pager.pages - 1) goToPage(pager.current + 1)
             }
 
             override fun onPrevPage() {
-                if (currentPage > 0) goToPage(currentPage - 1)
+                if (pager.current > 0) goToPage(pager.current - 1)
             }
         }
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -107,8 +106,8 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
     }
 
     private fun goToPage(page: Int) {
-        val target = page.coerceIn(0, (currentPages - 1).coerceAtLeast(0))
-        if (target == currentPage && target == controller.state.appsPage) return
+        val target = page.coerceIn(0, (pager.pages - 1).coerceAtLeast(0))
+        if (target == pager.current && target == controller.state.appsPage) return
         controller.setAppsPageQuiet(target)
         rebuild()
     }
@@ -169,12 +168,9 @@ class AppsScreenView(context: Context, private val controller: LauncherControlle
         }
         val pageSize = p.grid.pageSize
         val pages = pageCount(apps.size, pageSize)
-        val page = controller.state.appsPage.coerceIn(0, pages - 1)
-        // Hiding apps can shrink the page count under the saved index; keep
-        // the clamped page so the next longer list does not jump elsewhere.
-        if (page != controller.state.appsPage) controller.setAppsPageQuiet(page)
-        currentPages = pages
-        currentPage = page
+        val page = pager.update(pages, controller.state.appsPage) {
+            controller.setAppsPageQuiet(it)
+        }
         val slice = apps.drop(page * pageSize).take(pageSize)
         val cells = ArrayList<ink.paper.core.AppEntry?>(pageSize)
         cells.addAll(slice)

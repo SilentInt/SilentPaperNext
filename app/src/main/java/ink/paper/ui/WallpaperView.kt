@@ -43,7 +43,7 @@ class WallpaperView(context: Context) : View(context) {
         isAntiAlias = false
     }
 
-    fun apply(config: LauncherConfig): Boolean {
+    fun apply(config: LauncherConfig) {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val active = WallpaperSlots.effective(config, landscape)
         val newKind = active.kind
@@ -51,7 +51,7 @@ class WallpaperView(context: Context) : View(context) {
         val newPath = active.path
         val key = "$landscape|$newKind|$newDim|$newPath|${width}|${height}|" +
             (if (newPath.isNotEmpty()) File(newPath).let { "${it.lastModified()}|${it.length()}" } else "")
-        if (key == lastKey) return false
+        if (key == lastKey) return
         lastKey = key
         kind = newKind
         dim = newDim
@@ -63,7 +63,6 @@ class WallpaperView(context: Context) : View(context) {
             bitmap = null
             invalidate()
         }
-        return true
     }
 
     private fun renderImage(path: String, dim: Dim) {

@@ -1,23 +1,17 @@
 package ink.paper.util
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.widget.TextView
-import ink.paper.R
-import ink.paper.core.LauncherConfig
-import ink.paper.data.FontRepository
 
 object Ui {
     const val PAPER = 0xFFFFFFFF.toInt()
     const val INK = 0xFF111111.toInt()
     const val MUTED = 0xFF5A5A55.toInt()
     const val HAIRLINE = 0xFFD7D6D1.toInt()
-    const val HAIRLINE_STRONG = 0xFF8C897F.toInt()
 
     fun dp(context: Context, value: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
@@ -26,14 +20,6 @@ object Ui {
 
     fun sp(context: Context, value: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, context.resources.displayMetrics)
-
-    @Suppress("DEPRECATION")
-    fun color(context: Context, res: Int): Int = context.resources.getColor(res)
-
-    fun inkColor() = INK
-    fun paperColor() = PAPER
-    fun mutedColor() = MUTED
-    fun lineColor() = HAIRLINE
 
     fun outline(
         fill: Int = PAPER,
@@ -84,17 +70,4 @@ object Ui {
             else -> typeface
         }
     }
-
-    fun divider(context: Context, vertical: Boolean = false): View = View(context).apply {
-        setBackgroundColor(HAIRLINE)
-        layoutParams = if (vertical) {
-            android.widget.LinearLayout.LayoutParams(dp(context, 1f), android.widget.LinearLayout.LayoutParams.MATCH_PARENT)
-        } else {
-            android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1f))
-        }
-    }
-
-    fun textScale(fonts: FontRepository, config: LauncherConfig): Float = fonts.textScale(config)
-
-    fun spScaled(context: Context, base: Float, scale: Float): Float = base * scale
 }

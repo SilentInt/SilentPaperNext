@@ -27,8 +27,7 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
     private val pageBar = PageBarView(context)
     private val slogan = Ui.label(context, "", 9f * scale, Ui.MUTED, gravity = Gravity.CENTER)
     private var profile: LayoutProfile
-    private var currentPages: Int = 1
-    private var currentPage: Int = 0
+    private val pager = PageState()
     private var lastRevision: Long = controller.homeRevision()
     private var lastBuildW: Int = 0
     private var lastBuildH: Int = 0
@@ -79,10 +78,10 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
                         controller.showSheet(ink.paper.core.Sheet.AppActions(entry))
                     }
                     override fun onNextPage() {
-                        if (currentPage < currentPages - 1) goToPage(currentPage + 1)
+                        if (pager.current < pager.pages - 1) goToPage(pager.current + 1)
                     }
                     override fun onPrevPage() {
-                        if (currentPage > 0) goToPage(currentPage - 1)
+                        if (pager.current > 0) goToPage(pager.current - 1)
                     }
                 }
             }
@@ -108,8 +107,8 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
     }
 
     private fun goToPage(page: Int) {
-        val target = page.coerceIn(0, (currentPages - 1).coerceAtLeast(0))
-        if (target == currentPage && target == controller.state.homePage) return
+        val target = page.coerceIn(0, (pager.pages - 1).coerceAtLeast(0))
+        if (target == pager.current && target == controller.state.homePage) return
         controller.setHomePageQuiet(target)
         rebuild()
     }
@@ -170,13 +169,11 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             val visible = controller.visibleApps()
             val pageSize = gm.columns * gm.rows
             val pages = pageCount(visible.size, pageSize)
-            val page = controller.state.homePage.coerceIn(0, pages - 1)
-            // Hiding apps can shrink the page count under the saved index.
-            // Persist the clamped page, otherwise restoring the apps later
-            // jumps to the old out-of-range page instead of the one shown.
-            if (page != controller.state.homePage) controller.setHomePageQuiet(page)
-            currentPages = pages
-            currentPage = page
+            // Hiding apps can shrink the page count under the saved index;
+            // PageState persists the clamped page through the callback.
+            val page = pager.update(pages, controller.state.homePage) {
+                controller.setHomePageQuiet(it)
+            }
             val slice = visible.drop(page * pageSize).take(pageSize)
             val usedRows = if (slice.isEmpty()) 0 else ceil(slice.size.toDouble() / gm.columns).toInt()
             // Multiple pages keep the maximum grid height so the clock and
@@ -203,10 +200,9 @@ class HomeScreenView(context: Context, private val controller: LauncherControlle
             val visible = controller.visibleApps()
             val rows = tm.rowsPerPage
             val pages = pageCount(visible.size, rows)
-            val page = controller.state.homePage.coerceIn(0, pages - 1)
-            if (page != controller.state.homePage) controller.setHomePageQuiet(page)
-            currentPages = pages
-            currentPage = page
+            val page = pager.update(pages, controller.state.homePage) {
+                controller.setHomePageQuiet(it)
+            }
             val slice = visible.drop(page * rows).take(rows)
             t.setEntries(
                 slice,

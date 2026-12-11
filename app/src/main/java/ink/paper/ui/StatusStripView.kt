@@ -9,11 +9,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 import ink.paper.core.Align
 import ink.paper.util.BatteryState
 import ink.paper.util.NetworkState
-import ink.paper.util.SystemStatus
 import ink.paper.util.Ui
 
 /** Battery + WiFi + Bluetooth, one line, shape-coded. */

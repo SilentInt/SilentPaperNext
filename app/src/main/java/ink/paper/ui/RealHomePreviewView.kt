@@ -37,8 +37,7 @@ class RealHomePreviewView(
         clipToPadding = true
         isClickable = false
         val dm = resources.displayMetrics
-        val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        val status = if (statusId > 0) resources.getDimensionPixelSize(statusId) else Ui.dp(context, 24f)
+        val status = NavLayout.statusBarHeightPx(context)
         val appW = dm.widthPixels.coerceAtLeast(1)
         val appH = (dm.heightPixels - status).coerceAtLeast(1)
         val landscape = NavLayout.isLandscape(context)
@@ -182,8 +181,7 @@ class RealHomePreviewView(
     companion object {
         fun screenAspect(context: Context): Float {
             val dm = context.resources.displayMetrics
-            val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-            val status = if (id > 0) context.resources.getDimensionPixelSize(id) else Ui.dp(context, 24f)
+            val status = NavLayout.statusBarHeightPx(context)
             val h = (dm.heightPixels - status).coerceAtLeast(1)
             return h.toFloat() / dm.widthPixels.coerceAtLeast(1)
         }

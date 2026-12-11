@@ -31,8 +31,7 @@ class RealAppsPreviewView(
         clipChildren = true
         isClickable = false
         val dm = resources.displayMetrics
-        val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        val status = if (statusId > 0) resources.getDimensionPixelSize(statusId) else Ui.dp(context, 24f)
+        val status = NavLayout.statusBarHeightPx(context)
         val appW = dm.widthPixels.coerceAtLeast(1)
         val appH = (dm.heightPixels - status).coerceAtLeast(1)
         val landscape = NavLayout.isLandscape(context)

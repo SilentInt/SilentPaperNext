@@ -5,10 +5,7 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import ink.paper.LauncherController
-import ink.paper.core.ClockSize
-import ink.paper.core.ClockStyle
 import ink.paper.core.Density
 import ink.paper.core.HomeLayout
 import ink.paper.core.Screen

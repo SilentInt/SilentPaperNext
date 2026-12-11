@@ -10,7 +10,6 @@ import ink.paper.core.WallpaperKind
 import ink.paper.core.WallpaperSlots
 import ink.paper.util.Ui
 import java.io.File
-import kotlin.math.min
 
 /**
  * Wallpaper selection, mirroring the font picker: a system file picker at the

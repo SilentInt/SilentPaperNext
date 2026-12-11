@@ -4,14 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.webkit.MimeTypeMap
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import ink.paper.LauncherController
 import ink.paper.TransferFileProvider
 import ink.paper.data.TransferStorage

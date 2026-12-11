@@ -9,7 +9,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.TextView
 import ink.paper.core.WallpaperKind
 import ink.paper.util.Ui
 
