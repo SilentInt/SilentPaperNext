@@ -20,12 +20,22 @@ class StatusStripView(context: Context) : LinearLayout(context) {
     private val batteryIcon = BatteryIconView(context)
     private val batteryText = Ui.label(context, "", 10f, Ui.INK)
     private val wifiGlyph = StatusGlyphView(context, StatusGlyphView.WIFI)
-    private val wifiText = Ui.label(context, "WiFi", 10f, Ui.INK)
+    private val wifiText = Ui.label(context, "WiFi", 10f, Ui.INK).apply {
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        maxWidth = Ui.dp(context, 150f)
+    }
     private val btGlyph = StatusGlyphView(context, StatusGlyphView.BLUETOOTH)
-    private val btText = Ui.label(context, "蓝牙", 10f, Ui.INK)
+    private val btText = Ui.label(context, "蓝牙", 10f, Ui.INK).apply {
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        maxWidth = Ui.dp(context, 130f)
+    }
 
     var onWifiClick: (() -> Unit)? = null
     var onBluetoothClick: (() -> Unit)? = null
+    var onWifiLongClick: (() -> Unit)? = null
+    var onBluetoothLongClick: (() -> Unit)? = null
 
     init {
         orientation = HORIZONTAL
@@ -50,6 +60,10 @@ class StatusStripView(context: Context) : LinearLayout(context) {
         wifiText.setOnClickListener { onWifiClick?.invoke() }
         btGlyph.setOnClickListener { onBluetoothClick?.invoke() }
         btText.setOnClickListener { onBluetoothClick?.invoke() }
+        wifiGlyph.setOnLongClickListener { onWifiLongClick?.invoke(); onWifiLongClick != null }
+        wifiText.setOnLongClickListener { onWifiLongClick?.invoke(); onWifiLongClick != null }
+        btGlyph.setOnLongClickListener { onBluetoothLongClick?.invoke(); onBluetoothLongClick != null }
+        btText.setOnLongClickListener { onBluetoothLongClick?.invoke(); onBluetoothLongClick != null }
         batteryIcon.setBlockStyle(false)
     }
 
@@ -73,7 +87,12 @@ class StatusStripView(context: Context) : LinearLayout(context) {
         batteryIcon.setCharging(battery.charging)
         batteryText.text = if (battery.percent >= 0) "${battery.percent}%" else ""
         val wifiOn = network.wifiEnabled
-        wifiText.text = if (wifiOn) "WiFi" else "关"
+        val ssid = network.wifiSsid
+        wifiText.text = when {
+            !wifiOn -> "关"
+            network.wifiConnected && !ssid.isNullOrBlank() -> ssid
+            else -> "WiFi"
+        }
         wifiText.setTextColor(if (wifiOn) Ui.INK else Ui.MUTED)
         wifiGlyph.setActive(wifiOn)
         if (!btAvailable) {
@@ -81,7 +100,12 @@ class StatusStripView(context: Context) : LinearLayout(context) {
             btText.setTextColor(Ui.MUTED)
             btGlyph.setActive(false)
         } else {
-            btText.text = if (network.bluetooth) "开" else "关"
+            val btName = network.bluetoothName
+            btText.text = when {
+                !network.bluetooth -> "关"
+                !btName.isNullOrBlank() -> btName
+                else -> "开"
+            }
             btText.setTextColor(if (network.bluetooth) Ui.INK else Ui.MUTED)
             btGlyph.setActive(network.bluetooth)
         }

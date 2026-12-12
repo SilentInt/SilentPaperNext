@@ -498,6 +498,7 @@ class MainActivity : Activity() {
         super.onResume()
         applyBars(controller.config())
         controller.checkPendingAdminLock()
+        controller.ensureStatusPermissions()
         tick()
     }
 

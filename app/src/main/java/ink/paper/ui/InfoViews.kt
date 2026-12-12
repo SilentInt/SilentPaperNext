@@ -84,7 +84,7 @@ class HelpScreenView(context: Context, private val controller: LauncherControlle
             scale))
         rows.add(SettingsRows.textLine(context, "时钟", scale, 16f))
         rows.add(SettingsRows.textLine(context,
-            "十二种时钟样式：分栏、冒号、堆叠、数码管、胶囊、翻页、圆环、竖线、横排、线框、表盘、点阵。点阵时钟右侧会显示 35 点电量量表。大小分小/标准/大；上下位置分上/中/下；对齐只控制时钟内部元素的左中右。位置滑块移动的是时钟块中线在屏幕上的横向百分比，不会改变字号。日期可关闭。点主页时钟可打开 WiFi传输。",
+            "十二种时钟样式：分栏、冒号、堆叠、数码管、胶囊、翻页、圆环、竖线、横排、线框、表盘、点阵。点阵时钟右侧会显示 35 点电量量表。大小分小/标准/大；上下位置分上/中/下；对齐只控制时钟内部元素的左中右。位置滑块移动的是时钟块中线在屏幕上的横向百分比，不会改变字号。日期可关闭。点主页时钟可打开 WiFi传输。状态栏的 WiFi/蓝牙图标点击可开关，长按打开系统设置；WiFi 连接时显示 SSID，蓝牙连接时显示已连接设备名。",
             scale))
         rows.add(SettingsRows.textLine(context, "外观", scale, 16f))
         rows.add(SettingsRows.textLine(context,

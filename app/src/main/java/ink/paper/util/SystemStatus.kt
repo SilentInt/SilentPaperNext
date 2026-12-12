@@ -2,6 +2,8 @@ package ink.paper.util
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,7 +14,13 @@ import android.os.Build
 import android.provider.Settings
 
 data class BatteryState(val percent: Int, val charging: Boolean)
-data class NetworkState(val wifiEnabled: Boolean, val wifiConnected: Boolean, val bluetooth: Boolean)
+data class NetworkState(
+    val wifiEnabled: Boolean,
+    val wifiConnected: Boolean,
+    val bluetooth: Boolean,
+    val wifiSsid: String? = null,
+    val bluetoothName: String? = null
+)
 
 object SystemStatus {
 
@@ -38,7 +46,60 @@ object SystemStatus {
             cm.getNetworkInfo(ConnectivityManager.TYPE_WIFI)?.isConnected == true
         }.getOrDefault(false)
         val bt = runCatching { BluetoothAdapter.getDefaultAdapter()?.isEnabled == true }.getOrDefault(false)
-        return NetworkState(wifi, connected, bt)
+        return NetworkState(
+            wifiEnabled = wifi,
+            wifiConnected = connected,
+            bluetooth = bt,
+            wifiSsid = if (connected) wifiSsid(context) else null,
+            bluetoothName = if (bt) bluetoothName(context) else null
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wifiSsid(context: Context): String? {
+        // SSID is location-sensitive since Android 8.1; without the runtime
+        // permission the framework returns "<unknown ssid>".
+        if (Build.VERSION.SDK_INT >= 27 &&
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+        val manager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            ?: return null
+        val raw = runCatching { manager.connectionInfo?.ssid }.getOrNull() ?: return null
+        if (raw.isEmpty() || raw == "<unknown ssid>") return null
+        return raw.trim('"')
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun bluetoothName(context: Context): String? {
+        if (Build.VERSION.SDK_INT < 18) return null
+        if (Build.VERSION.SDK_INT >= 31 && !canUseBluetooth(context)) return null
+        return ConnectedBluetooth.name(context)
+    }
+
+    /** Kept separate so API 17 never verifies references to API 18 classes. */
+    @android.annotation.TargetApi(18)
+    private object ConnectedBluetooth {
+        @android.annotation.SuppressLint("MissingPermission")
+        fun name(context: Context): String? {
+            val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+                ?: return null
+            val profiles = intArrayOf(
+                BluetoothProfile.A2DP,
+                BluetoothProfile.HEADSET,
+                BluetoothProfile.GATT
+            )
+            for (profile in profiles) {
+                val device = runCatching {
+                    manager.getConnectedDevices(profile).firstOrNull()
+                }.getOrNull() ?: continue
+                val name = runCatching { device.name }.getOrNull()
+                if (!name.isNullOrBlank()) return name
+            }
+            return null
+        }
     }
 
     fun openWifiSettings(context: Context) {

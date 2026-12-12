@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
@@ -67,6 +68,9 @@ class LauncherController(
     private val backupArchive = BackupArchive(activity)
     private val pickers = FilePickers(activity)
     val transfer = TransferController(activity, pickers)
+    private val statusPrefs by lazy {
+        activity.getSharedPreferences("status", android.content.Context.MODE_PRIVATE)
+    }
     private val uninstallQueue = ArrayDeque<String>()
     private var batchUninstall = false
 
@@ -660,8 +664,44 @@ class LauncherController(
         notifyOverlay()
     }
 
+    fun openWifiSettings() {
+        SystemStatus.openWifiSettings(activity)
+    }
+
+    fun openBluetoothSettings() {
+        SystemStatus.openBluetoothSettings(activity)
+    }
+
+    /**
+     * Requests the location / nearby-device permissions needed to show the
+     * connected SSID and Bluetooth device name. Asked once per install.
+     */
+    fun ensureStatusPermissions() {
+        if (Build.VERSION.SDK_INT < 23) return
+        if (statusPrefs.getBoolean("asked", false)) return
+        val network = SystemStatus.network(activity)
+        val missing = ArrayList<String>(3)
+        if (Build.VERSION.SDK_INT >= 27 && network.wifiEnabled &&
+            activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= 31 && network.bluetooth &&
+            activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (missing.isEmpty()) return
+        statusPrefs.edit().putBoolean("asked", true).apply()
+        activity.requestPermissions(missing.toTypedArray(), REQ_STATUS_PERMISSIONS)
+    }
+
     fun onWifiClick() {
         SystemStatus.toggleWifi(activity)
+        ensureStatusPermissions()
         activity.tick()
     }
 
@@ -674,6 +714,7 @@ class LauncherController(
         if (!SystemStatus.toggleBluetooth(activity)) {
             SystemStatus.openBluetoothSettings(activity)
         }
+        ensureStatusPermissions()
         activity.tick()
     }
 
@@ -687,6 +728,7 @@ class LauncherController(
             }
             REQ_TRANSFER_STORAGE -> transfer.onStorageResult(granted)
             REQ_FONT_STORAGE -> activity.render()
+            REQ_STATUS_PERMISSIONS -> activity.tick()
         }
     }
 
@@ -789,5 +831,6 @@ class LauncherController(
         const val REQ_ALL_FILES = 1008
         const val REQ_FONT_STORAGE = 1009
         const val REQ_DEVICE_ADMIN = 1010
+        const val REQ_STATUS_PERMISSIONS = 1011
     }
 }

@@ -61,6 +61,8 @@ class HomeScreenView(context: Context, controller: LauncherController) :
         }
         clock.status.onWifiClick = { controller.onWifiClick() }
         clock.status.onBluetoothClick = { controller.onBluetoothClick() }
+        clock.status.onWifiLongClick = { controller.openWifiSettings() }
+        clock.status.onBluetoothLongClick = { controller.openBluetoothSettings() }
 
         if (config.homeLayout == HomeLayout.ICON) {
             val g = PagedGridView(context, controller.icons).apply {

@@ -75,7 +75,7 @@
 - 小 / 标准 / 大三档，字号相对屏幕宽度固定，位置调整不会改变字号。
 - 上下位置：上 / 中 / 下；内部对齐：左 / 中 / 右。
 - 横向位置滑块移动的是**时钟块中线**在屏幕上的百分比，而不是某一侧边缘。
-- 日期可关闭；点时钟打开 WiFi 传输；电池、WiFi、蓝牙状态可点击。
+- 日期可关闭；点时钟打开 WiFi 传输。状态栏的 WiFi/蓝牙点击开关，长按打开系统设置；WiFi 连接时显示 SSID，蓝牙连接时显示已连接设备名。
 
 ### 外观
 
@@ -191,6 +191,8 @@ app/src/test/java/ink/paper/ # PageState / LauncherConfigJson / JsonFileWriter �
 |---|---|
 | `QUERY_ALL_PACKAGES` | 枚举已安装应用 |
 | `REQUEST_DELETE_PACKAGES` | 应用管理中卸载 |
+| `ACCESS_NETWORK_STATE` | 判断网络连接状态 |
+| `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` | Android 8.1+ 读取当前 WiFi SSID（连接时才显示） |
 | `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` | 旧版本系统扫描字体、壁纸与 WiFi 传输目录 |
 | `MANAGE_EXTERNAL_STORAGE` | Android 11+ 浏览本地图片与字体 |
 | `INTERNET` | 局域网 WiFi 传输服务 |
